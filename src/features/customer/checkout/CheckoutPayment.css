@@ -1,0 +1,9 @@
+.checkout-payment__header { margin-bottom: 20px; }
+.checkout-payment__header h2 svg { color: var(--color-text); }
+.checkout-payment__option { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 16px; border-radius: 12px; background: var(--color-surface-subtle); cursor: pointer; }
+.checkout-payment__option input { position: absolute; opacity: 0; }
+.checkout-payment__radio { flex: 0 0 16px; width: 16px; height: 16px; border: 1px solid var(--color-border-strong); border-radius: 50%; background: var(--color-surface); }
+.checkout-payment__option input:checked + .checkout-payment__radio { border-color: var(--color-brand); box-shadow: inset 0 0 0 4px var(--color-surface), inset 0 0 0 10px var(--color-brand); }
+.checkout-payment__option strong, .checkout-payment__option small { display: block; }
+.checkout-payment__option strong { color: var(--color-text); font: 700 15px/1.5 var(--font-family-heading); }
+.checkout-payment__option small { margin-top: 4px; color: var(--color-text-secondary); font-size: 13px; }

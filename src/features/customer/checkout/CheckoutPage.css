@@ -1,0 +1,11 @@
+.checkout-page__container { width: min(100% - 64px, 1216px); margin: 0 auto; padding: 64px 0 80px; }
+.checkout-page__breadcrumb { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-size: 12px; letter-spacing: .01em; }
+.checkout-page__breadcrumb span { color: var(--color-text-secondary); }
+.checkout-page__breadcrumb span + span { color: var(--color-text-muted); }
+.checkout-page__breadcrumb strong { color: var(--color-text); font-weight: 600; }
+.checkout-page__layout { display: grid; grid-template-columns: minmax(0, 824fr) minmax(300px, 360fr); gap: 32px; align-items: start; }
+.checkout-page__form, .checkout-page__aside { display: grid; align-content: start; gap: 24px; min-width: 0; }
+.checkout-page__aside { gap: 16px; }
+.checkout-page__notice { margin: 18px 0 0; color: var(--color-brand-strong); font-size: 13px; }
+@media (max-width: 850px) { .checkout-page__container { width: min(100% - 40px, 1216px); padding-top: 40px; } .checkout-page__layout { grid-template-columns: 1fr; gap: 24px; } .checkout-page__aside { grid-row: 1; } }
+@media (max-width: 600px) { .checkout-page__container { width: calc(100% - 32px); padding: 24px 0 48px; } .checkout-page__layout { gap: 16px; } .checkout-page__form { gap: 16px; } }
