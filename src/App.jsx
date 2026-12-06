@@ -16,6 +16,7 @@ import AddressesPage from './pages/Customer/AddressesPage';
 import CartPage from './pages/Customer/CartPage';
 import useCartCount from './features/customer/cart/useCartCount';
 import CheckoutPage from './pages/Customer/CheckoutPage';
+import ConfirmationPage from './pages/Customer/OrderConfirmationPage';
 import NotFoundPage from './pages/Customer/NotFoundPage';
 import LoginPage from './pages/Auth/LoginPage';
 import SignupPage from './pages/Auth/SignupPage';
@@ -63,6 +64,7 @@ function App({ googleCallback }) {
               <Route path="/profile/addresses" element={<AddressesPage />} />
             </Route>
             <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/orders/:orderId/confirmation" element={<ConfirmationPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
