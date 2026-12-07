@@ -2,7 +2,7 @@ import { api } from "../../../api/client";
 import { initialCategoryFilters } from "./categoryDefault";
 
 const SORT_MAP = { "price-low": "price-asc", "price-high": "price-desc" };
-const PAGE_SIZE = 20;
+export const PAGE_SIZE = 20;
 
 export const SCREEN_RANGES = {
   "13 - 14 inch": { min: 13, max: 14.9 },

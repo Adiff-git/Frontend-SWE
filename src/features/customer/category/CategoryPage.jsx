@@ -31,6 +31,7 @@ function CategoryContent({ categoryId, onCategoryChange }) {
 
   const { products, total, loading, error } = useCategoryProducts(categoryId, appliedFilters, sortBy, page);
   const categories = useCategories();
+  const title = categories.find((c) => c.id === categoryId)?.name ?? "Tất cả sản phẩm";
 
   const filterCount = appliedFilters.brands.length + appliedFilters.uses.length + appliedFilters.cpus.length + appliedFilters.screens.length + (appliedFilters.minRam > 0 ? 1 : 0) + (appliedFilters.minPrice > 15000000 || appliedFilters.maxPrice < 100000000 ? 1 : 0);
   const activeChips = [
@@ -73,7 +74,7 @@ function CategoryContent({ categoryId, onCategoryChange }) {
     <div className="storefront category-page" data-node-id="299:403">
       <div className="category-page__container">
         <BreadcrumbNav categories={categories} categoryId={categoryId} />
-        <CategoryHeading sortBy={sortBy} onSortChange={changeSort} />
+        <CategoryHeading title={title} total={loading || error ? null : total} sortBy={sortBy} onSortChange={changeSort} />
         <ActiveFilterBar chips={activeChips} onClearAll={clearFilters} />
         <div className="category-page__layout" data-node-id="299:462">
           <CategoryFilters
