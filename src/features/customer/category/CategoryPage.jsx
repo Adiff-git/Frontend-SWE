@@ -72,7 +72,7 @@ function CategoryContent({ categoryId, onCategoryChange }) {
   return (
     <div className="storefront category-page" data-node-id="299:403">
       <div className="category-page__container">
-        <BreadcrumbNav />
+        <BreadcrumbNav categories={categories} categoryId={categoryId} />
         <CategoryHeading sortBy={sortBy} onSortChange={changeSort} />
         <ActiveFilterBar chips={activeChips} onClearAll={clearFilters} />
         <div className="category-page__layout" data-node-id="299:462">
