@@ -10,6 +10,7 @@ import { renderWithProviders } from '../mocks/renderWithProviders';
 describe('ChatWidget', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.sessionStorage.clear();
     HTMLDialogElement.prototype.show = vi.fn(function show() {
       this.setAttribute('open', '');
     });
@@ -127,5 +128,30 @@ describe('ChatWidget', () => {
     await waitFor(() => {
       expect(screen.queryByText('Chào bạn!')).not.toBeInTheDocument();
     });
+  });
+
+  it('renders formatted Markdown and restores conversation from sessionStorage', async () => {
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      requestId: 'req-4',
+      sessionId: 'sess-4',
+      answer: 'Gợi ý **Acer Nitro 5**\n\n1. Giá **14,500,000 VND**\n2. RAM `16GB`',
+      catalogVerified: true,
+      products: [],
+    });
+
+    const { unmount } = renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Laptop lập trình dưới 15 triệu' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Acer Nitro 5', { selector: 'strong' })).toBeInTheDocument();
+    });
+    expect(screen.getByText('16GB', { selector: 'code' })).toBeInTheDocument();
+
+    unmount();
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    expect(screen.getByText('Acer Nitro 5', { selector: 'strong' })).toBeInTheDocument();
   });
 });

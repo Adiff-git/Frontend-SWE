@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Button from '../../components/Button'
 import useAuth from '../../hooks/useAuth'
@@ -9,7 +9,44 @@ import {
   MAX_CHAT_MESSAGE_LENGTH,
   sendAssistantMessage,
 } from './assistantApi'
+import { renderFormattedMessage } from './formatMessage'
 import './ChatWidget.css'
+
+const STORAGE_PREFIX = 'chamtech:assistant:'
+
+function getStorageKey(userId) {
+  return `${STORAGE_PREFIX}${userId ?? 'guest'}`
+}
+
+function loadStoredConversation(userId) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(getStorageKey(userId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.messages) || !Array.isArray(parsed.history)) return null
+    return {
+      messages: parsed.messages,
+      history: parsed.history,
+      sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+function saveStoredConversation(userId, state) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return
+    if (state.messages.length === 0 && !state.sessionId) {
+      window.sessionStorage.removeItem(getStorageKey(userId))
+      return
+    }
+    window.sessionStorage.setItem(getStorageKey(userId), JSON.stringify(state))
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
 
 const QUICK_PROMPTS = [
   'Laptop lập trình dưới 15 triệu',
@@ -28,10 +65,12 @@ function ChatWidget() {
   const { user, generation } = useAuth()
   const mockMode = isMockAssistantEnabled()
 
+  const initialStored = loadStoredConversation(user?.id)
+
   const [isOpen, setIsOpen] = useState(false)
-  const [messages, setMessages] = useState([])
-  const [history, setHistory] = useState([])
-  const [sessionId, setSessionId] = useState(null)
+  const [messages, setMessages] = useState(() => initialStored?.messages ?? [])
+  const [history, setHistory] = useState(() => initialStored?.history ?? [])
+  const [sessionId, setSessionId] = useState(() => initialStored?.sessionId ?? null)
   const [draft, setDraft] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [failedTurn, setFailedTurn] = useState(null)
@@ -50,7 +89,9 @@ function ChatWidget() {
   const pinnedRef = useRef(true)
   const pendingRef = useRef(false)
   const requestRef = useRef(null)
-  const nextIdRef = useRef(0)
+  const nextIdRef = useRef(
+    initialStored?.messages?.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) ?? 0,
+  )
   const sessionKeyRef = useRef(`${user?.id ?? 'guest'}:${generation}`)
 
   function scrollToLatest() {
@@ -67,7 +108,7 @@ function ChatWidget() {
     setIsNearBottom(nearBottom)
   }
 
-  function resetConversation() {
+  const resetConversation = useCallback((targetUserId = user?.id) => {
     requestRef.current?.abort()
     requestRef.current = null
     pendingRef.current = false
@@ -76,17 +117,23 @@ function ChatWidget() {
     setMessages([])
     setHistory([])
     setSessionId(null)
+    saveStoredConversation(targetUserId, { messages: [], history: [], sessionId: null })
     pinnedRef.current = true
     setIsNearBottom(true)
-  }
+  }, [user?.id])
 
   useEffect(() => {
     const nextKey = `${user?.id ?? 'guest'}:${generation}`
     if (sessionKeyRef.current !== nextKey) {
+      const prevUserId = sessionKeyRef.current.split(':')[0]
       sessionKeyRef.current = nextKey
-      resetConversation()
+      resetConversation(prevUserId === 'guest' ? undefined : prevUserId)
     }
-  }, [user?.id, generation])
+  }, [user?.id, generation, resetConversation])
+
+  useEffect(() => {
+    saveStoredConversation(user?.id, { messages, history, sessionId })
+  }, [user?.id, messages, history, sessionId])
 
   async function requestResponse(turn, attempt = 0) {
     pendingRef.current = true
@@ -386,7 +433,9 @@ function ChatWidget() {
                     </span>
                   )}
                 </div>
-                <p className="chat-widget__content">{message.content}</p>
+                <div className="chat-widget__content">
+                  {message.role === 'assistant' ? renderFormattedMessage(message.content) : message.content}
+                </div>
 
                 {message.role === 'assistant' && message.products?.length > 0 && (
                   <ul className="chat-widget__products" aria-label="Sản phẩm gợi ý">

@@ -296,6 +296,32 @@
   white-space: pre-wrap;
 }
 
+.chat-widget__md-paragraph {
+  margin: 0;
+}
+
+.chat-widget__md-paragraph + .chat-widget__md-paragraph,
+.chat-widget__md-paragraph + .chat-widget__md-list,
+.chat-widget__md-list + .chat-widget__md-paragraph {
+  margin-top: 8px;
+}
+
+.chat-widget__md-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.chat-widget__md-list li + li {
+  margin-top: 4px;
+}
+
+.chat-widget__inline-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  font-size: 0.9em;
+}
+
 .chat-widget__status:not(:empty),
 .chat-widget__error {
   margin-top: var(--space-12);
