@@ -10,6 +10,7 @@ import AccountLayout from './features/customer/account/AccountLayout';
 import HomePage from './pages/Customer/HomePage';
 import ProductListingPage from './pages/Customer/ProductListingPage';
 import ProductPage from './pages/Customer/ProductPage';
+import ComparisonPage from './pages/Customer/ComparisonPage';
 import ProfileInfoPage from './pages/Customer/ProfileInfoPage';
 import OrdersPage from './pages/Customer/OrdersPage';
 import AddressesPage from './pages/Customer/AddressesPage';
@@ -53,6 +54,7 @@ function App({ googleCallback }) {
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductListingPage />} />
           <Route path="/products/:id" element={<ProductPage />} />
+          <Route path="/comparison" element={<ComparisonPage />} />
 
           {/* Protected customer routes */}
           <Route element={<ProtectedRoute />}>

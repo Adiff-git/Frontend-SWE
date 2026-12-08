@@ -1,0 +1,16 @@
+.comparison-product-card { display: flex; min-width: 0; flex-direction: column; padding: 16px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); box-shadow: var(--shadow-card); }
+.comparison-product-card__image { display: block; width: min(100%, 245px); height: 190px; object-fit: contain; object-position: left center; }
+.comparison-product-card__name { min-height: 37px; margin: 12px 0 0; color: var(--color-text); font-family: var(--font-family-heading); font-size: 24px; font-weight: 700; line-height: 37px; }
+.comparison-product-card__price { min-height: 40px; margin: 12px 0 0; color: var(--color-brand); font-family: var(--font-family-heading); font-size: 26px; font-weight: 700; line-height: 40px; }
+.comparison-product-card__specs { display: grid; gap: 12px; margin-top: 12px; }
+.comparison-product-card__availability { display: flex; min-height: 95px; align-items: center; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-subtle); }
+.comparison-product-card__status { display: inline-flex; min-height: 30px; align-items: center; padding: 4px 9px; border-radius: 999px; background: var(--color-surface); color: var(--color-text-secondary); font-size: 11px; font-weight: 600; line-height: 22px; }
+.comparison-product-card__status--available { background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface)); color: var(--color-success); }
+.comparison-product-card__action { min-height: 48px; margin-top: 12px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--color-brand); color: var(--color-text-inverse); cursor: pointer; font-size: 14px; font-weight: 600; line-height: 22px; }
+.comparison-product-card__action:hover { background: var(--color-brand-strong); }
+
+@media (max-width: 620px) {
+  .comparison-product-card__image { width: min(100%, 320px); align-self: center; }
+  .comparison-product-card__name { font-size: 21px; line-height: 1.4; }
+  .comparison-product-card__price { font-size: 24px; }
+}

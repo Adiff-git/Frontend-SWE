@@ -1,0 +1,36 @@
+import "./ComparisonProductCard.css";
+import ComparisonSpec from "./ComparisonSpec.jsx";
+
+const currencyFormatter = new Intl.NumberFormat("vi-VN");
+
+export default function ComparisonProductCard({ product }) {
+  return (
+    <article className="comparison-product-card" data-node-id={product.nodeId}>
+      <img
+        className="comparison-product-card__image"
+        src={product.image}
+        alt={product.name}
+        data-node-id={product.imageNodeId}
+      />
+      <h2 className="comparison-product-card__name" data-node-id={product.nameNodeId}>
+        {product.name}
+      </h2>
+      <p className="comparison-product-card__price" data-node-id={product.priceNodeId}>
+        {currencyFormatter.format(product.price)} đ
+      </p>
+      <div className="comparison-product-card__specs">
+        {product.specs.map((spec) => (
+          <ComparisonSpec key={spec.nodeId} {...spec} />
+        ))}
+        <div className="comparison-product-card__availability" data-node-id={product.availabilityNodeId}>
+          <span className={product.available ? "comparison-product-card__status comparison-product-card__status--available" : "comparison-product-card__status"}>
+            {product.availability}
+          </span>
+        </div>
+      </div>
+      <button className="comparison-product-card__action" type="button" data-node-id={product.actionNodeId}>
+        Xem chi tiết
+      </button>
+    </article>
+  );
+}
