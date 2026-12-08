@@ -1,10 +1,18 @@
+import { useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import "../storefront/StorefrontPage.css";
 import "./ComparisonPage.css";
-import comparisonProducts from "../../../mocks/comparison.js";
 import ComparisonBreadcrumb from "./ComparisonBreadcrumb.jsx";
 import ComparisonProductCard from "./ComparisonProductCard.jsx";
+import useComparison from "./useComparison.js";
+import { MIN_COMPARE, parseComparisonIds } from "./comparisonMapper.js";
 
 export default function ComparisonPage() {
+  const [searchParams] = useSearchParams();
+  const rawIds = searchParams.get("ids");
+  const ids = useMemo(() => parseComparisonIds(rawIds), [rawIds]);
+  const { products, loading, error, reload } = useComparison(ids);
+
   return (
     <main className="storefront comparison-page" data-node-id="385:5675">
       <div className="comparison-page__content">
@@ -15,11 +23,36 @@ export default function ComparisonPage() {
             Chọn chiếc laptop phù hợp với nhu cầu của bạn. So sánh tối đa 3 sản phẩm.
           </p>
         </header>
-        <section className="comparison-page__products" aria-label="Bảng so sánh 3 sản phẩm" data-node-id="385:5703">
-          {comparisonProducts.map((product) => (
-            <ComparisonProductCard key={product.id} product={product} />
-          ))}
-        </section>
+
+        {ids.length < MIN_COMPARE && (
+          <p className="comparison-page__status">
+            Hãy chọn ít nhất {MIN_COMPARE} sản phẩm cùng danh mục để so sánh.{" "}
+            <Link to="/products">Xem danh sách sản phẩm</Link>
+          </p>
+        )}
+
+        {loading && <p className="comparison-page__status" role="status">Đang tải sản phẩm...</p>}
+
+        {error && (
+          <p className="comparison-page__status" role="alert">
+            {error.status === 404 || error.status === 400
+              ? "Không thể so sánh các sản phẩm đã chọn (có sản phẩm không còn khả dụng hoặc khác danh mục)."
+              : "Không thể tải dữ liệu so sánh."}{" "}
+            <button type="button" onClick={reload}>Thử lại</button>
+          </p>
+        )}
+
+        {products.length > 0 && (
+          <section
+            className="comparison-page__products"
+            aria-label={`Bảng so sánh ${products.length} sản phẩm`}
+            data-node-id="385:5703"
+          >
+            {products.map((product) => (
+              <ComparisonProductCard key={product.id} product={product} />
+            ))}
+          </section>
+        )}
       </div>
     </main>
   );
