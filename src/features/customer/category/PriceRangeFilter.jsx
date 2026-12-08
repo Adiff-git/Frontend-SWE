@@ -2,7 +2,7 @@ import { useId } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
 import "./PriceRangeFilter.css";
 
-const MIN_PRICE = 15000000;
+const MIN_PRICE = 10000;
 const MAX_PRICE = 100000000;
 const STEP = 5000000;
 

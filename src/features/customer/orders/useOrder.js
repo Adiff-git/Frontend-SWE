@@ -2,20 +2,20 @@ import { useEffect, useState } from "react";
 import { getOrder } from "./ordersApi.js";
 
 export default function useOrder(orderId) {
-  const [order, setOrder] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [result, setResult] = useState({ orderId: null, order: null, error: null });
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     getOrder(orderId)
-      .then((o) => { if (!cancelled) setOrder(o); })
-      .catch((err) => { if (!cancelled) setError(err); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .then((order) => { if (!cancelled) setResult({ orderId, order, error: null }); })
+      .catch((error) => { if (!cancelled) setResult({ orderId, order: null, error }); });
     return () => { cancelled = true; };
   }, [orderId]);
+
+  // Until the saved result belongs to this orderId, we are still loading
+  const loading = result.orderId !== orderId;
+  const order = loading ? null : result.order;
+  const error = loading ? null : result.error;
 
   return { order, loading, error, notFound: error?.status === 404 };
 }
