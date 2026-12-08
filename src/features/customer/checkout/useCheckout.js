@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCart, listAddresses, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
+import { getCart, listAddresses, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
 
 const MESSAGES = {
   CHECKOUT_IN_PROGRESS: "Đơn hàng đang được xử lý, vui lòng thử lại sau giây lát.",
@@ -21,6 +21,15 @@ function toCheckoutError(err) {
   };
 }
 
+function fetchCheckoutData() {
+  return Promise.all([
+    getCart(),
+    listAddresses(),
+    listVouchers().catch(() => ({ items: [] })),
+    listPaymentMethods(),
+  ]);
+}
+
 export default function useCheckout() {
   const [cart, setCart] = useState(null);
   const [addresses, setAddresses] = useState([]);
@@ -32,28 +41,38 @@ export default function useCheckout() {
   const attempt = useRef({ key: null, addressId: null });
   const [vouchers, setVouchers] = useState([]);
   const [voucherBusy, setVoucherBusy] = useState(false);
+  const [paymentMethodId, setPaymentMethodId] = useState(null);
 
-  const load = useCallback(async () => {
+  const applyData = useCallback(([c, a, v, p]) => {
+    setCart(c);
+    setAddresses(a);
+    setVouchers(v.items);
+    setPaymentMethodId(p[0]?.id ?? null);
+    setAddressId((cur) => cur ?? (a.find((x) => x.isDefault) ?? a[0])?.id ?? null);
+  }, []);
+
+  // First load: loading is already true and error already null
+  useEffect(() => {
+    let cancelled = false;
+    fetchCheckoutData()
+      .then((data) => { if (!cancelled) applyData(data); })
+      .catch((err) => { if (!cancelled) setError(toCheckoutError(err)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [applyData]);
+
+  // Manual reload: not inside an effect, so setting state first is fine
+  const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [c, a, v] = await Promise.all([
-          getCart(),
-          listAddresses(),
-          listVouchers().catch(() => ({ items: [] })),
-      ]);
-      setCart(c);
-      setAddresses(a);
-      setVouchers(v.items);
-      setAddressId((cur) => cur ?? (a.find((x) => x.isDefault) ?? a[0])?.id ?? null);
+      applyData(await fetchCheckoutData());
     } catch (err) {
       setError(toCheckoutError(err));
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
+  }, [applyData]);
 
   const items = (cart?.items ?? []).filter((i) => i.selected && i.purchasable);
 
@@ -75,7 +94,7 @@ export default function useCheckout() {
   }, []);
 
   const submit = useCallback(async () => {
-    if (!addressId || submitting) return;
+    if (!addressId || !paymentMethodId || submitting) return;
     // Same key for retries of the same address; new key if the address changed.
     if (attempt.current.addressId !== addressId) {
       attempt.current = { key: crypto.randomUUID(), addressId };
@@ -83,7 +102,7 @@ export default function useCheckout() {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await placeOrder({ addressId, idempotencyKey: attempt.current.key });
+      const result = await placeOrder({ addressId, paymentMethodId, idempotencyKey: attempt.current.key });
       setReceipt(result); // { order, skippedItems }
       return result;
     } catch (err) {
@@ -91,7 +110,7 @@ export default function useCheckout() {
     } finally {
       setSubmitting(false);
     }
-  }, [addressId, submitting]);
+  }, [addressId, paymentMethodId, submitting]);
 
   return {
     items, cart, addresses, addressId, setAddressId,
@@ -100,7 +119,7 @@ export default function useCheckout() {
     total: cart?.finalTotal?.amount ?? 0,
     voucher: cart?.voucher ?? null,
     loading, submitting, error, receipt, vouchers, voucherBusy, selectVoucher,
-    canSubmit: !loading && !submitting && !voucherBusy && items.length > 0 && addressId != null,
-    submit, reload: load,
+    canSubmit: !loading && !submitting && !voucherBusy && items.length > 0 && addressId != null && paymentMethodId != null,
+    submit, reload,
   };
 }

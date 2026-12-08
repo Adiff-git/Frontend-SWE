@@ -1,7 +1,7 @@
 import { IconChevronDown, IconSparkles } from "@tabler/icons-react";
 import "./CategoryHeading.css";
 
-export default function CategoryHeading({ sortBy, onSortChange }) {
+export default function CategoryHeading({ title, total, sortBy, onSortChange }) {
   return (
     <section className="category-heading" data-node-id="299:415">
       <div className="category-heading__copy">
@@ -9,7 +9,7 @@ export default function CategoryHeading({ sortBy, onSortChange }) {
           <span className="category-heading__eyebrow"><IconSparkles size={13} />FLAGSHIP HARDWARE</span>
           <span className="category-heading__trust">Ủy quyền chính hãng</span>
         </div>
-        <h1 className="category-heading__title">Laptop cao cấp <span>(128 sản phẩm)</span></h1>
+        <h1 className="category-heading__title">{title} {total !== null && <span>({total} sản phẩm)</span>}</h1>
       </div>
       <label className="category-sort">
         <span>Sắp xếp theo:</span>
