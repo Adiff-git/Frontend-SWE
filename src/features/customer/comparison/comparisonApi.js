@@ -9,3 +9,18 @@ export function compareProducts(ids, { signal } = {}) {
     { auth: false, signal },
   );
 }
+
+// GET /api/products/{id} — only used to learn the category of the first selected product.
+export function getProductDetail(id, { signal } = {}) {
+  return api.get(`/api/products/${id}`, undefined, { auth: false, signal });
+}
+
+// GET /api/products?categoryId=... — candidates for the picker grid.
+export function listProductsByCategory(categoryId, { size = 12, signal } = {}) {
+  const timeout = AbortSignal.timeout(15_000);
+  return api.get(
+    '/api/products',
+    { categoryId, size },
+    { auth: false, signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
+  );
+}

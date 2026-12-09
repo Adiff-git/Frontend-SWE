@@ -37,6 +37,7 @@ export function toComparisonProducts({ products, attributes }) {
       sku: p.sku,
       name: p.name,
       brand: p.brand?.name ?? null,
+      categoryId: p.category?.id ?? null,
       price: Number(p.sellingPrice.amount),
       originalPrice: Number(p.originalPrice.amount),
       image: p.primaryImageUrl,
@@ -47,4 +48,18 @@ export function toComparisonProducts({ products, attributes }) {
       available: inStock,
     };
   });
+}
+
+// ProductSearchListingItem (GET /api/products) -> picker card
+export function toCandidate(item) {
+  const price = item.displayPrice ? Number(item.displayPrice.amount) : null;
+  const original = item.pricing?.originalPrice ? Number(item.pricing.originalPrice.amount) : null;
+  return {
+    id: item.id,
+    name: item.name,
+    image: item.primaryImageUrl,
+    price,
+    oldPrice: price !== null && original !== null && original > price ? original : null,
+    inStock: item.availability?.status === 'IN_STOCK',
+  };
 }
