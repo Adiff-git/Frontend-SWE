@@ -35,11 +35,15 @@ export function normalizeAssistantResponse(data) {
   const products = Array.isArray(data.products)
     ? data.products.map(normalizeAssistantProduct).filter(Boolean).slice(0, MAX_PRODUCT_CARDS)
     : [];
+  const recommendedProductIds = Array.isArray(data.recommendedProductIds)
+    ? data.recommendedProductIds.filter((id) => typeof id === 'string' && id.trim()).slice(0, MAX_PRODUCT_CARDS)
+    : [];
   return {
     requestId: data.requestId ?? null,
     sessionId: data.sessionId ?? null,
     answer: data.answer,
     catalogVerified: Boolean(data.catalogVerified),
+    recommendedProductIds,
     products,
   };
 }

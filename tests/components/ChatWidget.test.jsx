@@ -154,4 +154,20 @@ describe('ChatWidget', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
     expect(screen.getByText('Acer Nitro 5', { selector: 'strong' })).toBeInTheDocument();
   });
+
+  it('normalizes recommendedProductIds capped at 3 cards in assistantApi', () => {
+    const normalized = assistantApi.normalizeAssistantResponse({
+      answer: 'Gợi ý sản phẩm',
+      catalogVerified: true,
+      recommendedProductIds: ['id-1', 'id-2', 'id-3', 'id-4'],
+      products: [
+        { id: 'id-1', name: 'One' },
+        { id: 'id-2', name: 'Two' },
+        { id: 'id-3', name: 'Three' },
+        { id: 'id-4', name: 'Four' },
+      ],
+    });
+    expect(normalized.recommendedProductIds).toEqual(['id-1', 'id-2', 'id-3']);
+    expect(normalized.products).toHaveLength(3);
+  });
 });
