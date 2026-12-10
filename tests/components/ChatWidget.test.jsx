@@ -1,0 +1,173 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ChatWidget from '../../src/features/assistant/ChatWidget';
+import * as assistantApi from '../../src/features/assistant/assistantApi';
+import { AuthContext } from '../../src/features/customer/auth/authContext';
+import { authenticatedAuthValue, guestAuthValue } from '../mocks/authFixtures';
+import { renderWithProviders } from '../mocks/renderWithProviders';
+
+describe('ChatWidget', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.sessionStorage.clear();
+    HTMLDialogElement.prototype.show = vi.fn(function show() {
+      this.setAttribute('open', '');
+    });
+    HTMLDialogElement.prototype.showModal = vi.fn(function showModal() {
+      this.setAttribute('open', '');
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function close() {
+      this.removeAttribute('open');
+    });
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  });
+
+  it('renders product cards (max 3) and catalogVerified badge on assistant reply', async () => {
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      requestId: 'req-1',
+      sessionId: 'sess-1',
+      answer: 'Đây là các mẫu laptop phù hợp.',
+      catalogVerified: true,
+      products: [
+        {
+          id: 'p-1',
+          name: 'Laptop A',
+          primaryImageUrl: null,
+          displayPrice: { amount: 10000000, currency: 'VND' },
+          availability: { status: 'IN_STOCK', availableQuantity: 4 },
+        },
+        {
+          id: 'p-2',
+          name: 'Laptop B',
+          primaryImageUrl: null,
+          displayPrice: { amount: 12000000, currency: 'VND' },
+          availability: { status: 'OUT_OF_STOCK', availableQuantity: 0 },
+        },
+      ],
+    });
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Laptop lập trình dưới 15 triệu' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Đây là các mẫu laptop phù hợp.')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Đã xác minh catalog')).toBeInTheDocument();
+    const linkA = screen.getByRole('link', { name: /Laptop A/i });
+    expect(linkA).toHaveAttribute('href', '/products/p-1');
+    expect(screen.getByText('Còn hàng')).toBeInTheDocument();
+    expect(screen.getByText('Hết hàng')).toBeInTheDocument();
+  });
+
+  it('shows error and retries without adding failed turn to history', async () => {
+    const spy = vi
+      .spyOn(assistantApi, 'sendAssistantMessage')
+      .mockRejectedValueOnce(new Error('Mất kết nối máy chủ'))
+      .mockResolvedValueOnce({
+        requestId: 'req-2',
+        sessionId: 'sess-2',
+        answer: 'Đã kết nối lại thành công.',
+        catalogVerified: false,
+        products: [],
+      });
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    fireEvent.change(screen.getByLabelText('Nhắn cho trợ lý'), {
+      target: { value: 'Tư vấn tai nghe' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi tin nhắn' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối máy chủ');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Đã kết nối lại thành công.')).toBeInTheDocument();
+    });
+
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[1][0].history).toEqual([]);
+    expect(screen.getByText('Tư vấn chung')).toBeInTheDocument();
+  });
+
+  it('resets conversation when auth identity changes', async () => {
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      requestId: 'req-3',
+      sessionId: 'sess-3',
+      answer: 'Chào bạn!',
+      catalogVerified: false,
+      products: [],
+    });
+
+    const { rerender } = renderWithProviders(<ChatWidget />, { authValue: authenticatedAuthValue });
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tư vấn tai nghe chống ồn' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Chào bạn!')).toBeInTheDocument();
+    });
+
+    rerender(
+      <AuthContext.Provider value={guestAuthValue}>
+        <MemoryRouter>
+          <ChatWidget />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('Chào bạn!')).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders formatted Markdown and restores conversation from sessionStorage', async () => {
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      requestId: 'req-4',
+      sessionId: 'sess-4',
+      answer: 'Gợi ý **Acer Nitro 5**\n\n1. Giá **14,500,000 VND**\n2. RAM `16GB`',
+      catalogVerified: true,
+      products: [],
+    });
+
+    const { unmount } = renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Laptop lập trình dưới 15 triệu' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Acer Nitro 5', { selector: 'strong' })).toBeInTheDocument();
+    });
+    expect(screen.getByText('16GB', { selector: 'code' })).toBeInTheDocument();
+
+    unmount();
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý mua sắm AI' }));
+    expect(screen.getByText('Acer Nitro 5', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  it('normalizes recommendedProductIds capped at 3 cards in assistantApi', () => {
+    const normalized = assistantApi.normalizeAssistantResponse({
+      answer: 'Gợi ý sản phẩm',
+      catalogVerified: true,
+      recommendedProductIds: ['id-1', 'id-2', 'id-3', 'id-4'],
+      products: [
+        { id: 'id-1', name: 'One' },
+        { id: 'id-2', name: 'Two' },
+        { id: 'id-3', name: 'Three' },
+        { id: 'id-4', name: 'Four' },
+      ],
+    });
+    expect(normalized.recommendedProductIds).toEqual(['id-1', 'id-2', 'id-3']);
+    expect(normalized.products).toHaveLength(3);
+  });
+});

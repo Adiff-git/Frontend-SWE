@@ -1,16 +1,81 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Button from '../../components/Button'
-import { getMockAssistantResponse } from './mockAssistant'
+import useAuth from '../../hooks/useAuth'
+import {
+  formatVndPrice,
+  isMockAssistantEnabled,
+  MAX_CHAT_HISTORY_MESSAGES,
+  MAX_CHAT_MESSAGE_LENGTH,
+  sendAssistantMessage,
+} from './assistantApi'
+import { renderFormattedMessage } from './formatMessage'
 import './ChatWidget.css'
 
+const STORAGE_PREFIX = 'chamtech:assistant:'
+
+function getStorageKey(userId) {
+  return `${STORAGE_PREFIX}${userId ?? 'guest'}`
+}
+
+function loadStoredConversation(userId) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(getStorageKey(userId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.messages) || !Array.isArray(parsed.history)) return null
+    return {
+      messages: parsed.messages,
+      history: parsed.history,
+      sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+function saveStoredConversation(userId, state) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return
+    if (state.messages.length === 0 && !state.sessionId) {
+      window.sessionStorage.removeItem(getStorageKey(userId))
+      return
+    }
+    window.sessionStorage.setItem(getStorageKey(userId), JSON.stringify(state))
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+const QUICK_PROMPTS = [
+  'Laptop lập trình dưới 15 triệu',
+  'Tìm sạc nhanh Samsung 45W',
+  'Tư vấn tai nghe chống ồn',
+]
+
+function getAvailabilityLabel(availability) {
+  if (!availability || !availability.status) return null
+  if (availability.status === 'IN_STOCK') return 'Còn hàng'
+  if (availability.status === 'OUT_OF_STOCK') return 'Hết hàng'
+  return availability.status
+}
+
 function ChatWidget() {
+  const { user, generation } = useAuth()
+  const mockMode = isMockAssistantEnabled()
+
+  const initialStored = loadStoredConversation(user?.id)
+
   const [isOpen, setIsOpen] = useState(false)
-  const [messages, setMessages] = useState([])
+  const [messages, setMessages] = useState(() => initialStored?.messages ?? [])
+  const [history, setHistory] = useState(() => initialStored?.history ?? [])
+  const [sessionId, setSessionId] = useState(() => initialStored?.sessionId ?? null)
   const [draft, setDraft] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [failedTurn, setFailedTurn] = useState(null)
   const [isNearBottom, setIsNearBottom] = useState(true)
+
   const panelId = useId()
   const headingId = useId()
   const inputId = useId()
@@ -24,7 +89,10 @@ function ChatWidget() {
   const pinnedRef = useRef(true)
   const pendingRef = useRef(false)
   const requestRef = useRef(null)
-  const nextIdRef = useRef(0)
+  const nextIdRef = useRef(
+    initialStored?.messages?.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) ?? 0,
+  )
+  const sessionKeyRef = useRef(`${user?.id ?? 'guest'}:${generation}`)
 
   function scrollToLatest() {
     const container = messagesRef.current
@@ -40,19 +108,77 @@ function ChatWidget() {
     setIsNearBottom(nearBottom)
   }
 
+  const resetConversation = useCallback((targetUserId = user?.id) => {
+    requestRef.current?.abort()
+    requestRef.current = null
+    pendingRef.current = false
+    setIsLoading(false)
+    setFailedTurn(null)
+    setMessages([])
+    setHistory([])
+    setSessionId(null)
+    saveStoredConversation(targetUserId, { messages: [], history: [], sessionId: null })
+    pinnedRef.current = true
+    setIsNearBottom(true)
+  }, [user?.id])
+
+  useEffect(() => {
+    const nextKey = `${user?.id ?? 'guest'}:${generation}`
+    if (sessionKeyRef.current !== nextKey) {
+      const prevUserId = sessionKeyRef.current.split(':')[0]
+      sessionKeyRef.current = nextKey
+      resetConversation(prevUserId === 'guest' ? undefined : prevUserId)
+    }
+  }, [user?.id, generation, resetConversation])
+
+  useEffect(() => {
+    saveStoredConversation(user?.id, { messages, history, sessionId })
+  }, [user?.id, messages, history, sessionId])
+
   async function requestResponse(turn, attempt = 0) {
     pendingRef.current = true
     setIsLoading(true)
     setFailedTurn(null)
     const controller = new AbortController()
     requestRef.current = controller
+    const turnHistory = turn.historySnapshot ?? history
+    const turnSessionId = turn.sessionIdSnapshot ?? sessionId
 
     try {
-      const content = await getMockAssistantResponse(turn.content, { signal: controller.signal, attempt })
-      const response = { id: ++nextIdRef.current, role: 'assistant', content }
+      const result = await sendAssistantMessage(
+        {
+          message: turn.content,
+          sessionId: turnSessionId,
+          history: turnHistory,
+        },
+        { signal: controller.signal, attempt },
+      )
+
+      const response = {
+        id: ++nextIdRef.current,
+        role: 'assistant',
+        content: result.answer,
+        catalogVerified: result.catalogVerified,
+        products: result.products,
+      }
+
       setMessages((previous) => [...previous, response])
+      if (result.sessionId) setSessionId(result.sessionId)
+      setHistory((previous) => [
+        ...previous.slice(-(MAX_CHAT_HISTORY_MESSAGES - 2)),
+        { role: 'user', content: turn.content },
+        { role: 'assistant', content: result.answer },
+      ])
     } catch (error) {
-      if (error.name !== 'AbortError') setFailedTurn({ ...turn, attempt })
+      if (error.name !== 'AbortError') {
+        setFailedTurn({
+          ...turn,
+          attempt,
+          errorMessage: error.message || 'Không thể kết nối trợ lý AI. Vui lòng thử lại.',
+          historySnapshot: turnHistory,
+          sessionIdSnapshot: turnSessionId,
+        })
+      }
     } finally {
       if (!controller.signal.aborted) {
         pendingRef.current = false
@@ -62,18 +188,28 @@ function ChatWidget() {
     }
   }
 
-  function submitMessage(event) {
-    event.preventDefault()
-    const content = draft.trim()
+  function submitText(rawText) {
+    const content = rawText.trim()
     if (!content || pendingRef.current) return
 
-    const turn = { id: ++nextIdRef.current, role: 'user', content }
+    const turn = {
+      id: ++nextIdRef.current,
+      role: 'user',
+      content,
+      historySnapshot: history,
+      sessionIdSnapshot: sessionId,
+    }
     pinnedRef.current = true
     setIsNearBottom(true)
     setMessages((previous) => [...previous, turn])
     setDraft('')
     inputRef.current?.focus({ preventScroll: true })
     void requestResponse(turn)
+  }
+
+  function submitMessage(event) {
+    event.preventDefault()
+    submitText(draft)
   }
 
   function retryResponse() {
@@ -83,8 +219,13 @@ function ChatWidget() {
   }
 
   function handleComposerKeyDown(event) {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 &&
-      window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229 &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    ) {
       event.preventDefault()
       if (!event.repeat) submitMessage(event)
     }
@@ -93,9 +234,8 @@ function ChatWidget() {
   useEffect(() => () => requestRef.current?.abort(), [])
 
   useEffect(() => {
-    if (isOpen && pinnedRef.current) {
-      const container = messagesRef.current
-      container.scrollTop = container.scrollHeight
+    if (isOpen && pinnedRef.current && messagesRef.current) {
+      messagesRef.current.scrollTop = messagesRef.current.scrollHeight
     }
   }, [isOpen, messages, isLoading, failedTurn])
 
@@ -113,15 +253,17 @@ function ChatWidget() {
     }
 
     if (event.key === 'Tab' && window.matchMedia('(max-width: 767px)').matches) {
-      const controls = dialogRef.current.querySelectorAll('button:not(:disabled), a[href], textarea:not(:disabled), [tabindex="0"]')
+      const controls = dialogRef.current.querySelectorAll(
+        'button:not(:disabled), a[href], textarea:not(:disabled), [tabindex="0"]',
+      )
       const first = controls[0]
       const last = controls[controls.length - 1]
       if (event.shiftKey && (event.target === first || event.target === headingRef.current)) {
         event.preventDefault()
-        last.focus()
+        last?.focus()
       } else if (!event.shiftKey && event.target === last) {
         event.preventDefault()
-        first.focus()
+        first?.focus()
       }
     }
   }
@@ -142,7 +284,6 @@ function ChatWidget() {
         ? document.activeElement
         : headingRef.current
 
-      // Changing between modal and non-modal requires closing the native dialog.
       dialog.close()
       restoreScrolling()
 
@@ -161,7 +302,9 @@ function ChatWidget() {
       }
 
       focusedElement?.focus({ preventScroll: true })
-      if (pinnedRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight
+      if (pinnedRef.current && messagesRef.current) {
+        messagesRef.current.scrollTop = messagesRef.current.scrollHeight
+      }
     }
 
     updateDialog()
@@ -175,17 +318,17 @@ function ChatWidget() {
   }, [isOpen])
 
   return (
-    <div className="chat-widget" lang="en">
+    <div className="chat-widget" lang="vi">
       <button
         ref={launcherRef}
         type="button"
         className="chat-widget__launcher"
         hidden={isOpen}
-        aria-label="Open shopping assistant"
+        aria-label="Mở trợ lý mua sắm AI"
         aria-expanded={isOpen}
         aria-controls={panelId}
         aria-haspopup="dialog"
-        title="Open shopping assistant"
+        title="Trợ lý mua sắm AI"
         onClick={() => setIsOpen(true)}
       >
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -208,68 +351,192 @@ function ChatWidget() {
         <header className="chat-widget__header">
           <div className="chat-widget__identity">
             <h2 ref={headingRef} id={headingId} tabIndex={-1} className="chat-widget__title">
-              Chạm Tech Assistant
+              Trợ lý Chạm Tech
             </h2>
-            <p className="chat-widget__subtitle">Shopping assistant · Mock demo</p>
+            <p className="chat-widget__subtitle">
+              {mockMode ? 'Tư vấn sản phẩm · Chế độ Demo' : 'Tư vấn sản phẩm AI'}
+            </p>
           </div>
-          <button type="button" className="chat-widget__close" aria-label="Close shopping assistant" onClick={closeWidget}>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              className="chat-widget__reset"
+              aria-label="Cuộc trò chuyện mới"
+              title="Cuộc trò chuyện mới"
+              onClick={resetConversation}
+            >
+              Làm mới
+            </button>
+          )}
+          <button
+            type="button"
+            className="chat-widget__close"
+            aria-label="Đóng trợ lý mua sắm"
+            onClick={closeWidget}
+          >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
           </button>
         </header>
 
-        <section ref={messagesRef} className="chat-widget__messages" aria-label="Conversation" tabIndex={0} onScroll={handleScroll}>
+        <section
+          ref={messagesRef}
+          className="chat-widget__messages"
+          aria-label="Nội dung hội thoại"
+          tabIndex={0}
+          onScroll={handleScroll}
+        >
           {messages.length === 0 && (
             <div className="chat-widget__welcome">
-              <div className="chat-widget__message">
-                <p className="chat-widget__sender">Assistant · Demo</p>
-                <p>Hi! Welcome to Chạm Tech. What are you shopping for today?</p>
+              <div className="chat-widget__message chat-widget__message--assistant">
+                <p className="chat-widget__sender">Trợ lý Chạm Tech</p>
+                <p>Xin chào! Bạn đang cần tìm laptop, phụ kiện hay thiết bị điện tử nào hôm nay?</p>
               </div>
-              <p className="chat-widget__hint">Try this interface with local sample replies. No AI service is connected.</p>
+              <div className="chat-widget__suggestions" aria-label="Gợi ý câu hỏi">
+                {QUICK_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className="chat-widget__chip"
+                    onClick={() => submitText(prompt)}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-          <div role="log" aria-label="Messages" aria-live={isOpen ? 'polite' : 'off'} aria-relevant="additions" className="chat-widget__history">
+
+          <div
+            role="log"
+            aria-label="Lịch sử tin nhắn"
+            aria-live={isOpen ? 'polite' : 'off'}
+            aria-relevant="additions"
+            className="chat-widget__history"
+          >
             {messages.map((message) => (
               <div key={message.id} className={`chat-widget__message chat-widget__message--${message.role}`}>
-                <p className="chat-widget__sender">{message.role === 'user' ? 'You' : 'Assistant · Demo'}</p>
-                <p className="chat-widget__content">{message.content}</p>
+                <div className="chat-widget__message-head">
+                  <p className="chat-widget__sender">
+                    {message.role === 'user' ? 'Bạn' : 'Trợ lý Chạm Tech'}
+                  </p>
+                  {message.role === 'assistant' && (
+                    <span
+                      className={`chat-widget__verified-badge ${
+                        message.catalogVerified
+                          ? 'chat-widget__verified-badge--yes'
+                          : 'chat-widget__verified-badge--no'
+                      }`}
+                    >
+                      {message.catalogVerified ? 'Đã xác minh catalog' : 'Tư vấn chung'}
+                    </span>
+                  )}
+                </div>
+                <div className="chat-widget__content">
+                  {message.role === 'assistant' ? renderFormattedMessage(message.content) : message.content}
+                </div>
+
+                {message.role === 'assistant' && message.products?.length > 0 && (
+                  <ul className="chat-widget__products" aria-label="Sản phẩm gợi ý">
+                    {message.products.map((product) => {
+                      const stockLabel = getAvailabilityLabel(product.availability)
+                      return (
+                        <li key={product.id} className="chat-widget__product-item">
+                          <Link
+                            className="chat-widget__product-card"
+                            to={`/products/${product.id}`}
+                            onClick={() => {
+                              if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
+                            }}
+                          >
+                            <div className="chat-widget__product-thumb">
+                              {product.primaryImageUrl ? (
+                                <img src={product.primaryImageUrl} alt={product.name} loading="lazy" />
+                              ) : (
+                                <span aria-hidden="true" className="chat-widget__product-placeholder">
+                                  CT
+                                </span>
+                              )}
+                            </div>
+                            <div className="chat-widget__product-info">
+                              <span className="chat-widget__product-name">{product.name}</span>
+                              <span className="chat-widget__product-meta">
+                                <strong className="chat-widget__product-price">
+                                  {formatVndPrice(product.displayPrice)}
+                                </strong>
+                                {stockLabel && (
+                                  <span className="chat-widget__product-stock">{stockLabel}</span>
+                                )}
+                              </span>
+                            </div>
+                          </Link>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
               </div>
             ))}
           </div>
-          <p role="status" className="chat-widget__status">{isLoading ? 'Preparing a mock response…' : ''}</p>
+
+          <p role="status" className="chat-widget__status">
+            {isLoading ? 'Đang tìm kiếm và tổng hợp tư vấn…' : ''}
+          </p>
+
           {failedTurn && (
             <div className="chat-widget__error">
-              <p role="alert">We couldn’t generate the mock response. Please try again.</p>
-              <Button onClick={retryResponse}>Try again</Button>
+              <p role="alert">{failedTurn.errorMessage}</p>
+              <Button onClick={retryResponse}>Thử lại</Button>
             </div>
           )}
-          <Link className="chat-widget__browse" to="/products">Browse products →</Link>
+
+          <Link className="chat-widget__browse" to="/products">
+            Xem tất cả sản phẩm →
+          </Link>
         </section>
 
         <footer className="chat-widget__footer">
-          {!isNearBottom && <button type="button" className="chat-widget__latest" onClick={scrollToLatest}>Latest messages ↓</button>}
+          {!isNearBottom && (
+            <button type="button" className="chat-widget__latest" onClick={scrollToLatest}>
+              Tin nhắn mới nhất ↓
+            </button>
+          )}
           <form onSubmit={submitMessage}>
-            <label className="chat-widget__label" htmlFor={inputId}>Message the assistant</label>
+            <label className="chat-widget__label" htmlFor={inputId}>
+              Nhắn cho trợ lý
+            </label>
             <div className="chat-widget__composer">
               <textarea
                 ref={inputRef}
                 id={inputId}
                 className="chat-widget__input"
                 rows={2}
-                maxLength={2000}
-                placeholder="Ask about a product…"
+                maxLength={MAX_CHAT_MESSAGE_LENGTH}
+                placeholder="Hỏi về sản phẩm, giá hoặc so sánh…"
                 aria-describedby={hintId}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={handleComposerKeyDown}
               />
-              <Button type="submit" className="chat-widget__send" loading={isLoading} disabled={!draft.trim()} aria-label="Send message">
+              <Button
+                type="submit"
+                className="chat-widget__send"
+                loading={isLoading}
+                disabled={!draft.trim()}
+                aria-label="Gửi tin nhắn"
+              >
                 <span aria-hidden="true">↑</span>
               </Button>
             </div>
-            <p id={hintId} className="chat-widget__composer-hint">Demo only · 2,000 character limit. Shift+Enter for a new line; on touch devices, use Send.</p>
-            {draft.length >= 1800 && <p className="chat-widget__composer-hint">{2000 - draft.length} characters remaining</p>}
+            <p id={hintId} className="chat-widget__composer-hint">
+              {mockMode ? 'Chế độ Demo · ' : ''}Tối đa 4.000 ký tự. Shift+Enter để xuống dòng.
+            </p>
+            {draft.length >= 3600 && (
+              <p className="chat-widget__composer-hint">
+                Còn {MAX_CHAT_MESSAGE_LENGTH - draft.length} ký tự
+              </p>
+            )}
           </form>
         </footer>
       </dialog>
