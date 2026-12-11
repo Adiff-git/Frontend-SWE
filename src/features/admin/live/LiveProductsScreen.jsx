@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
 import Button from '../../../components/Button';
@@ -12,8 +12,8 @@ import {
 } from '../../../api/adminCatalog';
 import useAuth from '../../../hooks/useAuth';
 import { PRODUCT_STATUS_LABELS, PRODUCT_STATUS_TONES } from '../adminErrors';
-import { AdminTable, Badge, Empty, Icon, PageHeading, Pagination, Panel } from '../shared';
-import { useListState } from '../useListState';
+import { AdminTable, Alert, Badge, Empty, Icon, PageHeading, Pagination, Panel } from '../shared';
+import { useListState, useUrlSyncedInput } from '../useListState';
 import { AdminErrorAlert } from './LiveShared';
 import { useLiveAdmin } from './liveAdminContext';
 
@@ -28,8 +28,11 @@ export default function LiveProductsScreen() {
   const { generation } = useAuth();
   const { notify } = useLiveAdmin();
   const queryClient = useQueryClient();
-  const { params, update, updateMany, size, requestedPage, clear } = useListState();
+  const { params, update, updateMany, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
+    maxOffset: 2_147_483_647,
+  });
   const location = useLocation();
+  const hasPageError = invalidPage || invalidOffset;
 
   const [pendingTransition, setPendingTransition] = useState(null);
 
@@ -39,6 +42,12 @@ export default function LiveProductsScreen() {
   const includeDescendants = params.get('descendants') === 'true';
   const brandId = params.get('brand') || '';
   const sort = params.get('sort') || 'name,asc';
+
+  const search = useUrlSyncedInput(
+    q,
+    (nextQ) => update('q', nextQ),
+    { navigationKey: `${location.key}|${location.search}` },
+  );
 
   const categoriesQuery = useQuery({
     queryKey: ['admin', 'categories', 'all', generation],
@@ -76,6 +85,7 @@ export default function LiveProductsScreen() {
         },
         { signal },
       ),
+    enabled: !hasPageError,
     retry: false,
   });
 
@@ -84,6 +94,14 @@ export default function LiveProductsScreen() {
   const totalItems = data?.totalItems ?? 0;
   const taxonomyVersion = data?.taxonomyVersion ?? categoriesQuery.data?.taxonomyVersion ?? '0';
   const returnTo = `${location.pathname}${location.search}`;
+
+  useEffect(() => {
+    if (!data || productsQuery.isFetching || hasPageError) return;
+    const totalPages = Math.max(1, Math.ceil(totalItems / size));
+    if (rows.length === 0 && totalItems > 0 && requestedPage > totalPages) {
+      update('page', totalPages === 1 ? '' : totalPages);
+    }
+  }, [data, productsQuery.isFetching, hasPageError, rows.length, totalItems, size, requestedPage, update]);
 
   const transitionMutation = useMutation({
     mutationFn: ({ product, action }) =>
@@ -103,9 +121,21 @@ export default function LiveProductsScreen() {
     update('sort', nextSort);
   };
 
+  const handleClear = () => {
+    search.reset();
+    clear();
+  };
+
+  const hasFilters = Boolean(q || search.value || status || categoryId || brandId);
+  const showPagination =
+    !hasPageError && !productsQuery.error && !productsQuery.isPending && (totalItems > 0 || requestedPage > 1);
+
   return (
     <>
       <PageHeading title="Quản lý sản phẩm">
+        <Link className="admin-link-button admin-link-button--outline" to="/admin/products/overview">
+          Tổng quan doanh số
+        </Link>
         <Link className="admin-link-button admin-link-button--outline" to="/admin/inventory">
           Tồn kho biến thể
         </Link>
@@ -126,8 +156,14 @@ export default function LiveProductsScreen() {
             <input
               aria-label="Tìm sản phẩm"
               placeholder="Tìm theo tên sản phẩm hoặc SKU…"
-              value={q}
-              onChange={(e) => update('q', e.target.value)}
+              value={search.value}
+              onChange={(e) => search.onChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  search.commitNow();
+                }
+              }}
             />
           </label>
 
@@ -170,6 +206,12 @@ export default function LiveProductsScreen() {
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
+
+          {hasFilters && (
+            <Button size="compact" emphasis="outline" onClick={handleClear}>
+              Xóa bộ lọc
+            </Button>
+          )}
         </div>
 
         <div className="admin-tabs" aria-label="Lọc trạng thái">
@@ -191,23 +233,53 @@ export default function LiveProductsScreen() {
           ))}
         </div>
 
-        {productsQuery.error && (
-          <AdminErrorAlert error={productsQuery.error} onReload={() => productsQuery.refetch()} />
+        {hasPageError && (
+          <Alert>
+            {invalidOffset
+              ? 'Vị trí trang vượt quá giới hạn truy vấn của hệ thống.'
+              : 'Tham số trang không hợp lệ.'}{' '}
+            <button type="button" className="admin-text-link" onClick={() => update('page', '')}>
+              Quay về trang 1
+            </button>
+          </Alert>
         )}
 
-        {productsQuery.isPending ? (
-          <div className="admin-loading" role="status">Đang tải danh sách sản phẩm…</div>
-        ) : rows.length === 0 ? (
-          <Empty
-            title={q || status || categoryId || brandId ? 'Không tìm thấy sản phẩm' : 'Chưa có sản phẩm'}
-            description="Thử từ khóa khác, xóa bộ lọc hoặc tạo sản phẩm mới."
-          >
-            {(q || status || categoryId || brandId) && (
-              <Button size="compact" emphasis="outline" onClick={clear}>Xóa bộ lọc</Button>
-            )}
-          </Empty>
-        ) : (
-          <>
+        {productsQuery.error && (
+          <AdminErrorAlert
+            error={productsQuery.error}
+            onReload={() => productsQuery.refetch()}
+            onRetry={() => productsQuery.refetch()}
+          />
+        )}
+
+        {!hasPageError && !productsQuery.error && (
+          productsQuery.isPending ? (
+            <div className="admin-loading" role="status">Đang tải danh sách sản phẩm…</div>
+          ) : rows.length === 0 ? (
+            <Empty
+              title={
+                requestedPage > 1
+                  ? 'Trang này không còn sản phẩm'
+                  : hasFilters
+                    ? 'Không tìm thấy sản phẩm'
+                    : 'Chưa có sản phẩm'
+              }
+              description="Thử từ khóa khác, quay về trang đầu hoặc xóa bộ lọc."
+            >
+              <div className="admin-actions">
+                {requestedPage > 1 && (
+                  <Button size="compact" onClick={() => update('page', '')}>
+                    Quay về trang 1
+                  </Button>
+                )}
+                {hasFilters && (
+                  <Button size="compact" emphasis="outline" onClick={handleClear}>
+                    Xóa bộ lọc
+                  </Button>
+                )}
+              </div>
+            </Empty>
+          ) : (
             <AdminTable
               label="Danh sách sản phẩm"
               columns={[
@@ -269,22 +341,27 @@ export default function LiveProductsScreen() {
                 );
               })}
             </AdminTable>
+          )
+        )}
 
-            <Pagination
-              count={totalItems}
-              page={requestedPage}
-              size={size}
-              onPage={(n) => update('page', n)}
-              onSize={(n) => update('size', n)}
-            />
-          </>
+        {showPagination && (
+          <Pagination
+            count={totalItems}
+            page={requestedPage}
+            size={size}
+            onPage={(n) => update('page', n)}
+            onSize={(n) => update('size', n)}
+          />
         )}
       </Panel>
 
       <Dialog
         open={Boolean(pendingTransition)}
         title={`${pendingTransition?.label || ''} sản phẩm?`}
-        onClose={() => setPendingTransition(null)}
+        dismissible={!transitionMutation.isPending}
+        onClose={() => {
+          if (!transitionMutation.isPending) setPendingTransition(null);
+        }}
       >
         <p>
           Xác nhận <strong>{pendingTransition?.label?.toLowerCase()}</strong> sản phẩm{' '}
@@ -300,7 +377,13 @@ export default function LiveProductsScreen() {
           />
         )}
         <div className="admin-dialog-actions">
-          <Button type="button" size="compact" emphasis="outline" onClick={() => setPendingTransition(null)}>
+          <Button
+            type="button"
+            size="compact"
+            emphasis="outline"
+            disabled={transitionMutation.isPending}
+            onClick={() => setPendingTransition(null)}
+          >
             Hủy
           </Button>
           <Button
