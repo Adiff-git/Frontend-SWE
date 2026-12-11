@@ -13,8 +13,16 @@ import {
   updateAdminProduct,
 } from '../../../api/adminCatalog';
 import useAuth from '../../../hooks/useAuth';
-import { PRODUCT_STATUS_LABELS, PRODUCT_STATUS_TONES } from '../adminErrors';
-import { Badge, Empty, PageHeading, Panel } from '../shared';
+import {
+  applyThreeWayMerge,
+  getBoundConflictChoice,
+  PRODUCT_STATUS_LABELS,
+  PRODUCT_STATUS_TONES,
+  reconcileThreeWay,
+  resolveBoundConflictChoices,
+  setBoundConflictChoice,
+} from '../adminErrors';
+import { Alert, Badge, Empty, PageHeading, Panel } from '../shared';
 import LiveGalleryPanel from './LiveGalleryPanel';
 import { AdminErrorAlert } from './LiveShared';
 import LiveVariantPanel from './LiveVariantPanel';
@@ -36,6 +44,33 @@ const LIFECYCLE_BUTTONS = {
   ARCHIVED: [['restore', 'Khôi phục về nháp', 'outline']],
 };
 
+const PRODUCT_MERGE_FIELDS = [
+  { key: 'name', label: 'Tên sản phẩm' },
+  { key: 'categoryId', label: 'Danh mục' },
+  { key: 'brandId', label: 'Thương hiệu' },
+  { key: 'description', label: 'Mô tả sản phẩm' },
+];
+
+function fieldsFromDetail(detail) {
+  return {
+    name: detail?.name || '',
+    description: detail?.description ?? '',
+    categoryId: detail?.category?.id || '',
+    brandId: detail?.brand?.id || '',
+  };
+}
+
+function formatProductFieldValue(key, value, categories, brands) {
+  if (key === 'categoryId') {
+    return categories.find((c) => c.id === value)?.name || value || '(Trống)';
+  }
+  if (key === 'brandId') {
+    if (!value) return 'Không chọn thương hiệu';
+    return brands.find((b) => b.id === value)?.name || value;
+  }
+  return value ? String(value) : '(Trống)';
+}
+
 function ProductGeneralForm({
   isNew,
   productId,
@@ -49,43 +84,60 @@ function ProductGeneralForm({
   const { notify } = useLiveAdmin();
   const navigate = useNavigate();
 
-  const [name, setName] = useState(() => detail?.name || '');
-  const [description, setDescription] = useState(() => detail?.description ?? '');
-  const [categoryId, setCategoryId] = useState(() => detail?.category?.id || '');
-  const [brandId, setBrandId] = useState(() => detail?.brand?.id || '');
+  const [draft, setDraft] = useState(null);
+  const [conflictChoices, setConflictChoices] = useState({});
   const [validationError, setValidationError] = useState('');
 
+  const serverFields = fieldsFromDetail(detail);
+  const currentFields = draft ? draft.fields : serverFields;
+
+  const updateField = (key, value) => {
+    setValidationError('');
+    setDraft((prev) => {
+      const base = prev || {
+        fields: serverFields,
+        baselineFields: serverFields,
+        revisions: {
+          expectedVersion: detail?.version ?? '0',
+          expectedTaxonomyVersion: detail?.taxonomyVersion ?? '0',
+        },
+      };
+      return {
+        ...base,
+        fields: { ...base.fields, [key]: value },
+      };
+    });
+  };
+
   const saveMutation = useMutation({
-    mutationFn: async ({ trimmedName, selectedBrand }) => {
+    mutationFn: async ({ fields, baselineFields, revisions, trimmedName, selectedBrand }) => {
       if (isNew) {
         return createAdminProduct({
           name: trimmedName,
-          categoryId,
-          ...(brandId && selectedBrand
-            ? { brandId, expectedBrandVersion: selectedBrand.version }
+          categoryId: fields.categoryId,
+          ...(fields.brandId && selectedBrand
+            ? { brandId: fields.brandId, expectedBrandVersion: selectedBrand.version }
             : {}),
-          ...(description.trim() ? { description: description.trim() } : {}),
+          ...(fields.description.trim() ? { description: fields.description.trim() } : {}),
         });
       }
 
       const patch = {
-        expectedVersion: detail.version,
-        expectedTaxonomyVersion: detail.taxonomyVersion,
+        expectedVersion: revisions.expectedVersion,
+        expectedTaxonomyVersion: revisions.expectedTaxonomyVersion,
       };
-      if (trimmedName !== detail.name) patch.name = trimmedName;
-      if (categoryId !== detail.category?.id) patch.categoryId = categoryId;
+      if (trimmedName !== baselineFields.name) patch.name = trimmedName;
+      if (fields.categoryId !== baselineFields.categoryId) patch.categoryId = fields.categoryId;
 
-      const origDesc = detail.description ?? '';
-      if (description !== origDesc) {
-        patch.description = description === '' ? null : description;
+      if (fields.description !== baselineFields.description) {
+        patch.description = fields.description === '' ? null : fields.description;
       }
 
-      const origBrandId = detail.brand?.id || '';
-      if (brandId !== origBrandId) {
-        if (!brandId) {
+      if (fields.brandId !== baselineFields.brandId) {
+        if (!fields.brandId) {
           patch.brandId = null;
         } else {
-          patch.brandId = brandId;
+          patch.brandId = fields.brandId;
           patch.expectedBrandVersion = selectedBrand.version;
         }
       }
@@ -93,6 +145,9 @@ function ProductGeneralForm({
       return updateAdminProduct(productId, patch);
     },
     onSuccess: (saved) => {
+      setDraft(null);
+      setConflictChoices({});
+      setValidationError('');
       onSavedDetail(saved);
       if (isNew) {
         notify(`Đã tạo sản phẩm nháp "${saved.name}". Tiếp tục thêm biến thể và ảnh bên dưới.`);
@@ -100,7 +155,6 @@ function ProductGeneralForm({
       } else {
         notify('Đã cập nhật thông tin sản phẩm.');
       }
-      setValidationError('');
     },
   });
 
@@ -109,46 +163,192 @@ function ProductGeneralForm({
     setValidationError('');
     saveMutation.reset();
 
-    const trimmedName = name.trim();
+    const trimmedName = currentFields.name.trim();
     if (!trimmedName) {
       setValidationError('Vui lòng nhập tên sản phẩm.');
       return;
     }
-    if (!categoryId) {
+    if (!currentFields.categoryId) {
       setValidationError('Vui lòng chọn danh mục.');
       return;
     }
 
-    const selectedBrand = brandId ? brands.find((b) => b.id === brandId) : null;
-    if (brandId && !selectedBrand) {
+    const selectedBrand = currentFields.brandId
+      ? brands.find((b) => b.id === currentFields.brandId)
+      : null;
+    if (currentFields.brandId && !selectedBrand) {
       setValidationError('Không tìm thấy phiên bản thương hiệu được chọn.');
       return;
     }
 
+    const baselineFields = draft ? draft.baselineFields : serverFields;
+    const revisions = draft
+      ? draft.revisions
+      : {
+          expectedVersion: detail?.version ?? '0',
+          expectedTaxonomyVersion: detail?.taxonomyVersion ?? '0',
+        };
+
     if (!isNew) {
-      const origDesc = detail.description ?? '';
-      const origBrandId = detail.brand?.id || '';
       const hasChanges =
-        trimmedName !== detail.name ||
-        categoryId !== detail.category?.id ||
-        description !== origDesc ||
-        brandId !== origBrandId;
+        trimmedName !== baselineFields.name ||
+        currentFields.categoryId !== baselineFields.categoryId ||
+        currentFields.description !== baselineFields.description ||
+        currentFields.brandId !== baselineFields.brandId;
       if (!hasChanges) {
         setValidationError('Chưa có thay đổi nào ở thông tin chung.');
         return;
       }
     }
 
-    saveMutation.mutate({ trimmedName, selectedBrand });
+    saveMutation.mutate({
+      fields: currentFields,
+      baselineFields,
+      revisions,
+      trimmedName,
+      selectedBrand,
+    });
+  };
+
+  const serverAdvanced = Boolean(
+    !isNew &&
+      draft &&
+      detail &&
+      (draft.revisions.expectedVersion !== detail.version ||
+        draft.revisions.expectedTaxonomyVersion !== detail.taxonomyVersion),
+  );
+
+  const recon = serverAdvanced
+    ? reconcileThreeWay(draft.baselineFields, draft.fields, serverFields, PRODUCT_MERGE_FIELDS)
+    : null;
+  const conflictRevisionKey = detail ? `${detail.version}:${detail.taxonomyVersion}` : '';
+  const boundChoices = recon
+    ? resolveBoundConflictChoices(conflictChoices, conflictRevisionKey, recon.conflicts)
+    : { allValid: false, choices: {} };
+  const allConflictsChosen = Boolean(recon && boundChoices.allValid);
+
+  const handleApplyReconciledRebase = () => {
+    if (!recon || !boundChoices.allValid) return;
+    const mergedFields = applyThreeWayMerge(
+      draft.baselineFields,
+      draft.fields,
+      serverFields,
+      PRODUCT_MERGE_FIELDS,
+      boundChoices.choices,
+    );
+    saveMutation.reset();
+    setValidationError('');
+    setConflictChoices({});
+    const isNowClean = PRODUCT_MERGE_FIELDS.every((f) => mergedFields[f.key] === serverFields[f.key]);
+    if (isNowClean) {
+      setDraft(null);
+      return;
+    }
+    setDraft({
+      fields: mergedFields,
+      baselineFields: serverFields,
+      revisions: {
+        expectedVersion: detail.version,
+        expectedTaxonomyVersion: detail.taxonomyVersion,
+      },
+    });
   };
 
   return (
     <Panel title="Thông tin chung">
       <form className="admin-form" onSubmit={handleSubmit} noValidate>
+        {serverAdvanced && recon && (
+          <Alert>
+            <div>
+              <strong>
+                Sản phẩm đã chuyển sang phiên bản v{detail.version} (Taxonomy v{detail.taxonomyVersion}).
+              </strong>
+              {recon.autoMerged.length > 0 && (
+                <p style={{ margin: '4px 0' }}>
+                  Trường bạn chưa chỉnh sửa sẽ tự động cập nhật theo máy chủ:{' '}
+                  {recon.autoMerged.map((m) => m.label).join(', ')}.
+                </p>
+              )}
+              {recon.autoMerged.length === 0 && !recon.hasConflicts && (
+                <p style={{ margin: '4px 0' }}>
+                  Thay đổi trên máy chủ (ảnh, biến thể hoặc trạng thái) không xung đột với thông tin chung.
+                </p>
+              )}
+              {recon.hasConflicts && (
+                <div style={{ margin: '8px 0' }}>
+                  <p style={{ margin: '0 0 6px' }}>
+                    Các trường sau có thay đổi từ cả hai phía — hãy chọn giá trị muốn giữ trước khi cập nhật mốc phiên bản:
+                  </p>
+                  {recon.conflicts.map((c) => (
+                    <div key={c.key} style={{ marginBottom: 8 }}>
+                      <strong>{c.label}:</strong>
+                      <div className="admin-actions" style={{ marginTop: 4 }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            type="radio"
+                            name={`product-conflict-${conflictRevisionKey}-${c.key}`}
+                            checked={getBoundConflictChoice(conflictChoices, conflictRevisionKey, c) === 'local'}
+                            onChange={() =>
+                              setConflictChoices((prev) =>
+                                setBoundConflictChoice(prev, conflictRevisionKey, c, 'local'),
+                              )
+                            }
+                          />
+                          <span>Bản nháp: {formatProductFieldValue(c.key, c.local, categories, brands)}</span>
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            type="radio"
+                            name={`product-conflict-${conflictRevisionKey}-${c.key}`}
+                            checked={getBoundConflictChoice(conflictChoices, conflictRevisionKey, c) === 'server'}
+                            onChange={() =>
+                              setConflictChoices((prev) =>
+                                setBoundConflictChoice(prev, conflictRevisionKey, c, 'server'),
+                              )
+                            }
+                          />
+                          <span>Máy chủ: {formatProductFieldValue(c.key, c.server, categories, brands)}</span>
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="admin-actions" style={{ marginTop: 8 }}>
+                <Button
+                  type="button"
+                  size="compact"
+                  disabled={saveMutation.isPending || !allConflictsChosen}
+                  onClick={handleApplyReconciledRebase}
+                >
+                  {recon.hasConflicts
+                    ? `Áp dụng lựa chọn & cập nhật phiên bản (v${detail.version})`
+                    : `Giữ bản nháp & cập nhật phiên bản (v${detail.version})`}
+                </Button>
+                <Button
+                  type="button"
+                  size="compact"
+                  emphasis="outline"
+                  disabled={saveMutation.isPending}
+                  onClick={() => {
+                    saveMutation.reset();
+                    setValidationError('');
+                    setConflictChoices({});
+                    setDraft(null);
+                  }}
+                >
+                  Hủy bản nháp &amp; tải bản máy chủ
+                </Button>
+              </div>
+            </div>
+          </Alert>
+        )}
+
         <FormField
           label="Tên sản phẩm *"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={currentFields.name}
+          disabled={saveMutation.isPending}
+          onChange={(e) => updateField('name', e.target.value)}
           required
         />
 
@@ -156,8 +356,9 @@ function ProductGeneralForm({
           <FormField
             as="select"
             label="Danh mục *"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
+            value={currentFields.categoryId}
+            disabled={saveMutation.isPending}
+            onChange={(e) => updateField('categoryId', e.target.value)}
             required
           >
             <option value="">Chọn danh mục</option>
@@ -169,8 +370,9 @@ function ProductGeneralForm({
           <FormField
             as="select"
             label="Thương hiệu"
-            value={brandId}
-            onChange={(e) => setBrandId(e.target.value)}
+            value={currentFields.brandId}
+            disabled={saveMutation.isPending}
+            onChange={(e) => updateField('brandId', e.target.value)}
           >
             <option value="">Không chọn thương hiệu</option>
             {brands.map((b) => (
@@ -183,8 +385,9 @@ function ProductGeneralForm({
           as="textarea"
           rows={4}
           label="Mô tả sản phẩm"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          value={currentFields.description}
+          disabled={saveMutation.isPending}
+          onChange={(e) => updateField('description', e.target.value)}
         />
 
         {validationError && <AdminErrorAlert error={validationError} />}
@@ -273,14 +476,14 @@ export default function LiveProductEditor() {
     }
   };
 
-  if (!isNew && productQuery.isPending) {
+  if (!isNew && productQuery.isPending && !detail) {
     return <div className="admin-loading" role="status">Đang tải chi tiết sản phẩm…</div>;
   }
 
-  if (!isNew && productQuery.error) {
+  if (!isNew && productQuery.error && !detail) {
     return (
       <Empty title="Không thể tải sản phẩm" description="Sản phẩm không tồn tại hoặc bạn không có quyền xem.">
-        <AdminErrorAlert error={productQuery.error} onReload={refreshDetail} />
+        <AdminErrorAlert error={productQuery.error} onReload={refreshDetail} onRetry={refreshDetail} />
         <Button size="compact" onClick={() => navigate(returnTo)}>Về danh sách sản phẩm</Button>
       </Empty>
     );
@@ -296,10 +499,14 @@ export default function LiveProductEditor() {
         </Button>
       </PageHeading>
 
+      {!isNew && productQuery.error && detail && (
+        <AdminErrorAlert error={productQuery.error} onReload={refreshDetail} onRetry={refreshDetail} />
+      )}
+
       <div className="admin-editor">
         <div className="admin-editor-main">
           <ProductGeneralForm
-            key={`${detail?.id || 'new'}-${detail?.version || 0}-${detail?.taxonomyVersion || 0}`}
+            key={detail?.id || 'new'}
             isNew={isNew}
             productId={productId}
             detail={detail}
