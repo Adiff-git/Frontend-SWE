@@ -115,20 +115,31 @@ export const removeAdminProductImage = (productId, imageId, { expectedVersion, e
   });
 
 /**
- * Upload an image file through the standard media flow, then attach it to a product gallery.
+ * Upload an image file through the standard media flow without attaching it yet.
  */
-export async function uploadAndAttachAdminProductImage(productId, file, { expectedVersion, expectedTaxonomyVersion, altText, isPrimary, displayOrder }) {
+export async function uploadAdminProductImage(file) {
   const owner = tokens.getGeneration();
   const upload = await createImageUpload(file.type);
   assertSession(owner);
   await uploadImageBytes(upload.uploadUrl, file);
   assertSession(owner);
-  await completeImageUpload(upload.id);
+  const completed = await completeImageUpload(upload.id);
   assertSession(owner);
+  return {
+    imageId: completed?.id || upload.id,
+    imageUrl: completed?.finalUrl || null,
+  };
+}
+
+/**
+ * Upload an image file through the standard media flow, then attach it to a product gallery.
+ */
+export async function uploadAndAttachAdminProductImage(productId, file, { expectedVersion, expectedTaxonomyVersion, altText, isPrimary, displayOrder }) {
+  const uploaded = await uploadAdminProductImage(file);
   return attachAdminProductImage(productId, {
     expectedVersion,
     expectedTaxonomyVersion,
-    imageId: upload.id,
+    imageId: uploaded.imageId,
     altText,
     ...(isPrimary !== undefined && { isPrimary }),
     ...(displayOrder !== undefined && { displayOrder }),
