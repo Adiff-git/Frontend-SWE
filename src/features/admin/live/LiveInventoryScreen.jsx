@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import Button from '../../../components/Button';
 import { getAdminInventoryHistory, listAdminInventory } from '../../../api/adminInventory';
 import useAuth from '../../../hooks/useAuth';
 import { PRODUCT_STATUS_LABELS, STOCK_STATUS_LABELS } from '../adminErrors';
-import { AdminTable, Badge, Empty, PageHeading, Pagination, Panel } from '../shared';
-import { useListState } from '../useListState';
+import { AdminTable, Alert, Badge, Empty, PageHeading, Pagination, Panel } from '../shared';
+import { useListState, useUrlSyncedInput } from '../useListState';
 import { AdminErrorAlert } from './LiveShared';
 import LiveStockDialog from './LiveStockDialog';
 
@@ -18,7 +18,11 @@ const STOCK_TONES = {
 
 export default function LiveInventoryScreen() {
   const { generation } = useAuth();
-  const { params, update, size, requestedPage, clear } = useListState();
+  const location = useLocation();
+  const { params, update, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
+    maxOffset: 2_147_483_647,
+  });
+  const hasPageError = invalidPage || invalidOffset;
   const [selectedSnapshot, setSelectedSnapshot] = useState(null);
   const [editing, setEditing] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
@@ -26,6 +30,12 @@ export default function LiveInventoryScreen() {
 
   const q = params.get('q') || '';
   const status = params.get('status') || '';
+
+  const search = useUrlSyncedInput(
+    q,
+    (nextQ) => update('q', nextQ),
+    { navigationKey: `${location.key}|${location.search}` },
+  );
 
   const listQuery = useQuery({
     queryKey: ['admin', 'inventory', 'list', generation, { page: requestedPage - 1, size, q, status }],
@@ -39,12 +49,22 @@ export default function LiveInventoryScreen() {
         },
         { signal },
       ),
+    enabled: !hasPageError,
     retry: false,
   });
 
   const data = listQuery.data;
   const items = data?.items || [];
   const totalItems = data?.totalItems ?? 0;
+
+  useEffect(() => {
+    if (!data || listQuery.isFetching || hasPageError) return;
+    const totalPages = Math.max(1, Math.ceil(totalItems / size));
+    if (items.length === 0 && totalItems > 0 && requestedPage > totalPages) {
+      update('page', totalPages === 1 ? '' : totalPages);
+    }
+  }, [data, listQuery.isFetching, hasPageError, items.length, totalItems, size, requestedPage, update]);
+
   const selected = selectedSnapshot
     ? items.find((r) => r.variantId === selectedSnapshot.variantId) || selectedSnapshot
     : null;
@@ -56,6 +76,15 @@ export default function LiveInventoryScreen() {
     enabled: Boolean(selected?.variantId),
     retry: false,
   });
+
+  const handleClear = () => {
+    search.reset();
+    clear();
+  };
+
+  const hasFilters = Boolean(q || search.value || status);
+  const showPagination =
+    !hasPageError && !listQuery.error && !listQuery.isPending && (totalItems > 0 || requestedPage > 1);
 
   return (
     <>
@@ -75,9 +104,20 @@ export default function LiveInventoryScreen() {
               className="admin-search-input"
               aria-label="Tìm theo tên sản phẩm hoặc SKU"
               placeholder="Tìm tên sản phẩm hoặc SKU…"
-              value={q}
-              onChange={(e) => update('q', e.target.value)}
+              value={search.value}
+              onChange={(e) => search.onChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  search.commitNow();
+                }
+              }}
             />
+            {hasFilters && (
+              <Button size="compact" emphasis="outline" onClick={handleClear}>
+                Xóa bộ lọc
+              </Button>
+            )}
           </div>
 
           <div className="admin-tabs" aria-label="Lọc theo trạng thái sản phẩm">
@@ -99,23 +139,47 @@ export default function LiveInventoryScreen() {
             ))}
           </div>
 
-          {listQuery.error && (
-            <AdminErrorAlert error={listQuery.error} onReload={() => listQuery.refetch()} />
+          {hasPageError && (
+            <Alert>
+              {invalidOffset
+                ? 'Vị trí trang vượt quá giới hạn truy vấn của hệ thống.'
+                : 'Tham số trang không hợp lệ.'}{' '}
+              <button type="button" className="admin-text-link" onClick={() => update('page', '')}>
+                Quay về trang 1
+              </button>
+            </Alert>
           )}
 
-          {listQuery.isPending ? (
-            <div className="admin-loading" role="status">Đang tải tồn kho…</div>
-          ) : items.length === 0 ? (
-            <Empty
-              title="Không có biến thể phù hợp"
-              description="Thử từ khóa khác hoặc xóa bộ lọc trạng thái."
-            >
-              {(q || status) && (
-                <Button size="compact" emphasis="outline" onClick={clear}>Xóa bộ lọc</Button>
-              )}
-            </Empty>
-          ) : (
-            <>
+          {listQuery.error && (
+            <AdminErrorAlert
+              error={listQuery.error}
+              onReload={() => listQuery.refetch()}
+              onRetry={() => listQuery.refetch()}
+            />
+          )}
+
+          {!hasPageError && !listQuery.error && (
+            listQuery.isPending ? (
+              <div className="admin-loading" role="status">Đang tải tồn kho…</div>
+            ) : items.length === 0 ? (
+              <Empty
+                title={requestedPage > 1 ? 'Trang này không còn biến thể' : 'Không có biến thể phù hợp'}
+                description="Thử từ khóa khác, quay về trang đầu hoặc xóa bộ lọc."
+              >
+                <div className="admin-actions">
+                  {requestedPage > 1 && (
+                    <Button size="compact" onClick={() => update('page', '')}>
+                      Quay về trang 1
+                    </Button>
+                  )}
+                  {hasFilters && (
+                    <Button size="compact" emphasis="outline" onClick={handleClear}>
+                      Xóa bộ lọc
+                    </Button>
+                  )}
+                </div>
+              </Empty>
+            ) : (
               <AdminTable
                 label="Danh sách tồn kho biến thể"
                 columns={[
@@ -174,15 +238,17 @@ export default function LiveInventoryScreen() {
                   </tr>
                 ))}
               </AdminTable>
+            )
+          )}
 
-              <Pagination
-                count={totalItems}
-                page={requestedPage}
-                size={size}
-                onPage={(n) => update('page', n)}
-                onSize={(n) => update('size', n)}
-              />
-            </>
+          {showPagination && (
+            <Pagination
+              count={totalItems}
+              page={requestedPage}
+              size={size}
+              onPage={(n) => update('page', n)}
+              onSize={(n) => update('size', n)}
+            />
           )}
         </Panel>
 
@@ -214,39 +280,47 @@ export default function LiveInventoryScreen() {
                 </Button>
               </div>
 
-              {historyQuery.error && <AdminErrorAlert error={historyQuery.error} />}
+              {historyQuery.error && (
+                <AdminErrorAlert
+                  error={historyQuery.error}
+                  onReload={() => historyQuery.refetch()}
+                  onRetry={() => historyQuery.refetch()}
+                />
+              )}
 
-              {historyQuery.isPending ? (
-                <div className="admin-loading" role="status">Đang tải lịch sử…</div>
-              ) : !(historyQuery.data?.items || []).length ? (
-                <p className="admin-helper">Chưa có giao dịch tồn kho nào cho biến thể này.</p>
-              ) : (
-                <>
-                  {(historyQuery.data.items || []).map((entry) => (
-                    <div key={entry.operationId} className="admin-history-entry">
-                      <div className="admin-actions" style={{ justifyContent: 'space-between' }}>
-                        <Badge tone={entry.operationType === 'REPLENISHMENT' ? 'success' : 'brand'}>
-                          {entry.operationType === 'REPLENISHMENT' ? 'Nhập kho' : 'Kiểm kê'} ({entry.delta})
-                        </Badge>
-                        <small>{new Date(entry.occurredAt).toLocaleString('vi-VN')}</small>
+              {!historyQuery.error && (
+                historyQuery.isPending ? (
+                  <div className="admin-loading" role="status">Đang tải lịch sử…</div>
+                ) : !(historyQuery.data?.items || []).length ? (
+                  <p className="admin-helper">Chưa có giao dịch tồn kho nào cho biến thể này.</p>
+                ) : (
+                  <>
+                    {(historyQuery.data.items || []).map((entry) => (
+                      <div key={entry.operationId} className="admin-history-entry">
+                        <div className="admin-actions" style={{ justifyContent: 'space-between' }}>
+                          <Badge tone={entry.operationType === 'REPLENISHMENT' ? 'success' : 'brand'}>
+                            {entry.operationType === 'REPLENISHMENT' ? 'Nhập kho' : 'Kiểm kê'} ({entry.delta})
+                          </Badge>
+                          <small>{new Date(entry.occurredAt).toLocaleString('vi-VN')}</small>
+                        </div>
+                        <p style={{ margin: '8px 0 4px' }}>
+                          Hiện có: {entry.onHandBefore} → <strong>{entry.onHandAfter}</strong> · Khả dụng sau: <strong>{entry.availableAfter}</strong>
+                        </p>
+                        {entry.reason && <small className="admin-block-muted">Lý do: {entry.reason}</small>}
                       </div>
-                      <p style={{ margin: '8px 0 4px' }}>
-                        Hiện có: {entry.onHandBefore} → <strong>{entry.onHandAfter}</strong> · Khả dụng sau: <strong>{entry.availableAfter}</strong>
-                      </p>
-                      {entry.reason && <small className="admin-block-muted">Lý do: {entry.reason}</small>}
-                    </div>
-                  ))}
-                  <Pagination
-                    count={historyQuery.data.totalItems ?? 0}
-                    page={historyPage}
-                    size={historySize}
-                    onPage={setHistoryPage}
-                    onSize={(nextSize) => {
-                      setHistorySize(nextSize);
-                      setHistoryPage(1);
-                    }}
-                  />
-                </>
+                    ))}
+                    <Pagination
+                      count={historyQuery.data.totalItems ?? 0}
+                      page={historyPage}
+                      size={historySize}
+                      onPage={setHistoryPage}
+                      onSize={(nextSize) => {
+                        setHistorySize(nextSize);
+                        setHistoryPage(1);
+                      }}
+                    />
+                  </>
+                )
               )}
             </div>
           )}
