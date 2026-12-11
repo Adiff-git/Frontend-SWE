@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import Button from '../../../components/Button';
 import FormField from '../../../components/FormField';
 import {
+  attachAdminProductImage,
   removeAdminProductImage,
   reorderAdminProductImages,
   setPrimaryAdminProductImage,
-  uploadAndAttachAdminProductImage,
+  uploadAdminProductImage,
 } from '../../../api/adminCatalog';
-import { Badge, Panel } from '../shared';
+import { Alert, Badge, Panel } from '../shared';
 import { AdminErrorAlert } from './LiveShared';
 import { useLiveAdmin } from './liveAdminContext';
 
@@ -15,6 +17,7 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
   const { notify } = useLiveAdmin();
   const [altText, setAltText] = useState('');
   const [uploadError, setUploadError] = useState('');
+  const [pendingUpload, setPendingUpload] = useState(null);
 
   const revisions = {
     expectedVersion: product.version,
@@ -25,24 +28,44 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
 
   const resetMutations = () => {
     uploadMutation.reset();
+    attachMutation.reset();
     primaryMutation.reset();
     reorderMutation.reset();
     removeMutation.reset();
     setUploadError('');
   };
 
-  const uploadMutation = useMutation({
-    mutationFn: async ({ file, text }) =>
-      uploadAndAttachAdminProductImage(product.id, file, {
-        ...revisions,
+  const attachMutation = useMutation({
+    mutationFn: ({ imageId, text, isPrimary }) =>
+      attachAdminProductImage(product.id, {
+        expectedVersion: product.version,
+        expectedTaxonomyVersion: product.taxonomyVersion,
+        imageId,
         altText: text,
-        isPrimary: images.length === 0,
+        isPrimary,
       }),
     onSuccess: () => {
+      setPendingUpload(null);
       setAltText('');
       setUploadError('');
       notify('Đã tải lên và gắn ảnh vào sản phẩm.');
       onUpdated();
+    },
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async ({ file, text }) => {
+      const uploaded = await uploadAdminProductImage(file);
+      return {
+        imageId: uploaded.imageId,
+        imageUrl: uploaded.imageUrl,
+        text,
+        isPrimary: images.length === 0,
+      };
+    },
+    onSuccess: (uploaded) => {
+      setPendingUpload(uploaded);
+      attachMutation.mutate(uploaded);
     },
   });
 
@@ -92,9 +115,12 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
     onReloadProduct();
   };
 
+  const isUploadingOrAttaching = uploadMutation.isPending || attachMutation.isPending;
+
   const activeError =
     uploadError ||
     uploadMutation.error ||
+    attachMutation.error ||
     primaryMutation.error ||
     reorderMutation.error ||
     removeMutation.error;
@@ -106,14 +132,19 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
           label="Mô tả ảnh (altText)"
           placeholder={`Mặc định theo tên tệp hoặc "${product.name}"`}
           value={altText}
+          disabled={isUploadingOrAttaching}
           onChange={(e) => setAltText(e.target.value)}
         />
         <label className="admin-upload">
-          {uploadMutation.isPending ? 'Đang tải ảnh lên…' : 'Chọn ảnh để tải lên và gắn'}
+          {uploadMutation.isPending
+            ? 'Đang tải ảnh lên…'
+            : attachMutation.isPending
+              ? 'Đang gắn ảnh vào sản phẩm…'
+              : 'Chọn ảnh để tải lên và gắn'}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            disabled={uploadMutation.isPending}
+            disabled={isUploadingOrAttaching}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
@@ -128,6 +159,43 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
             }}
           />
         </label>
+
+        {pendingUpload && !attachMutation.isPending && (
+          <Alert>
+            <div>
+              <strong>Ảnh đã tải lên ({pendingUpload.imageId}) nhưng chưa được gắn vào sản phẩm.</strong>
+              <p style={{ margin: '4px 0' }}>
+                Bạn có thể gắn lại trực tiếp với phiên bản hiện tại (v{product.version}) mà không cần tải tệp lên lại.
+              </p>
+              <div className="admin-actions" style={{ marginTop: 8 }}>
+                <Button
+                  type="button"
+                  size="compact"
+                  onClick={() => {
+                    attachMutation.reset();
+                    attachMutation.mutate({
+                      ...pendingUpload,
+                      isPrimary: images.length === 0,
+                    });
+                  }}
+                >
+                  Gắn lại ảnh đã tải lên
+                </Button>
+                <Button
+                  type="button"
+                  size="compact"
+                  emphasis="outline"
+                  onClick={() => {
+                    attachMutation.reset();
+                    setPendingUpload(null);
+                  }}
+                >
+                  Hủy ảnh chờ gắn
+                </Button>
+              </div>
+            </div>
+          </Alert>
+        )}
       </div>
 
       {activeError && <AdminErrorAlert error={activeError} onReload={reloadAndReset} />}
