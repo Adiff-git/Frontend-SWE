@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import Button from '../../../components/Button';
 import { formatAdminError } from '../adminErrors';
 
-export function AdminErrorAlert({ error, onReload }) {
+export function AdminErrorAlert({ error, onReload, onRetry, reloadLabel, retryLabel }) {
   if (!error) return null;
   const parsed = typeof error === 'string' ? { message: error, details: [], isStale: false } : formatAdminError(error);
   return (
@@ -15,13 +15,19 @@ export function AdminErrorAlert({ error, onReload }) {
           ))}
         </ul>
       )}
-      {parsed.isStale && onReload && (
+      {parsed.isStale && onReload ? (
         <div style={{ marginTop: 10 }}>
           <Button type="button" size="compact" emphasis="outline" onClick={onReload}>
-            Tải lại dữ liệu mới nhất
+            {reloadLabel || 'Tải lại dữ liệu mới nhất'}
           </Button>
         </div>
-      )}
+      ) : onRetry ? (
+        <div style={{ marginTop: 10 }}>
+          <Button type="button" size="compact" emphasis="outline" onClick={onRetry}>
+            {retryLabel || 'Thử lại'}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -33,12 +39,12 @@ export function LivePendingScreen({ title, contractNote }) {
         <h2>{title}</h2>
         <p>
           {contractNote ||
-            'Backend nhánh draft/version-1 hiện chưa cung cấp endpoint quản trị cho mục này. Các phân hệ đã gắn API thật gồm Sản phẩm, Tồn kho, Danh mục, Thương hiệu và Thống kê hành vi.'}
+            'Backend hiện chưa cung cấp endpoint quản trị cho mục này. Các phân hệ đã gắn API thật gồm Sản phẩm, Tồn kho, Danh mục, Thương hiệu, Đơn hàng, Khách hàng, Khuyến mãi, Cài đặt cửa hàng và Thống kê doanh số & hành vi.'}
         </p>
         <div className="admin-actions">
           <Link className="admin-link-button" to="/admin/products">Quản lý sản phẩm</Link>
-          <Link className="admin-link-button admin-link-button--outline" to="/admin/inventory">Quản lý tồn kho</Link>
-          <Link className="admin-link-button admin-link-button--outline" to="/admin/statistics">Thống kê hành vi</Link>
+          <Link className="admin-link-button admin-link-button--outline" to="/admin/orders">Đơn hàng</Link>
+          <Link className="admin-link-button admin-link-button--outline" to="/admin/statistics">Thống kê</Link>
         </div>
       </div>
     </div>
