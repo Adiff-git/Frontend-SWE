@@ -1,4 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import ProductCard from '../../src/features/customer/products/ProductCard.jsx';
+import { toProductCard } from '../../src/features/customer/storefront/storefrontApi.js';
+import { toCandidate } from '../../src/features/customer/comparison/comparisonMapper.js';
 import { api } from '../../src/api/client.js';
 import { getCategoryProducts } from '../../src/features/customer/category/categoryApi.js';
 import { initialCategoryFilters } from '../../src/features/customer/category/categoryDefault.js';
@@ -40,4 +45,26 @@ it('keeps comparison results raw and combines cancellation with the timeout', as
   expect(signal.aborted).toBe(false);
   controller.abort();
   expect(signal.aborted).toBe(true);
+});
+
+it('keeps listing prices and card actions specific to each feature', async () => {
+  const item = {
+    id: 'p', name: 'Phone', primaryImageUrl: '/phone.jpg', representativeVariantId: 'v',
+    availability: { status: 'IN_STOCK' }, displayPrice: { amount: '12000' },
+    pricing: { originalPrice: { amount: '14000' } },
+  };
+  vi.spyOn(api, 'get').mockResolvedValue({ items: [item], totalItems: 1 });
+  const category = await getCategoryProducts({ filters: initialCategoryFilters, page: 1 });
+  const base = { id: 'p', name: 'Phone', image: '/phone.jpg', inStock: true };
+  const card = { ...base, variantId: 'v', status: 'Sẵn hàng' };
+  expect(category.items[0]).toEqual({ ...card, price: 12000 });
+  expect(toCandidate(item)).toEqual({ ...base, price: 12000, oldPrice: 14000 });
+  const product = toProductCard(item);
+  expect(product).toEqual({ ...card, price: '12.000₫', brand: '', category: '' });
+
+  const onAdd = vi.fn();
+  render(<MemoryRouter><ProductCard product={product} onAddToCart={onAdd} /></MemoryRouter>);
+  expect(screen.getByRole('link')).toHaveAttribute('href', '/products/p');
+  fireEvent.click(screen.getByRole('button', { name: 'Chọn mua' }));
+  expect(onAdd).toHaveBeenCalledWith(product);
 });

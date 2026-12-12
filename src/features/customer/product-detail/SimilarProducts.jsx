@@ -1,5 +1,5 @@
 import useAddToCart from "../cart/useAddToCart.js";
-import ProductCard from "../storefront/ProductCard.jsx";
+import ProductCard from "../products/ProductCard.jsx";
 
 export default function SimilarProducts({ products = [], sectionErrors }) {
   const { addToCart, addedProducts, addingProductId, message } = useAddToCart();

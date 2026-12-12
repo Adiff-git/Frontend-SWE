@@ -1,5 +1,5 @@
 import useAddToCart from "../cart/useAddToCart.js";
-import ProductCard from "../storefront/ProductCard.jsx";
+import ProductCard from "../products/ProductCard.jsx";
 import "./CategoryProductGrid.css";
 
 const formatVnd = (value) => `${new Intl.NumberFormat("vi-VN").format(value)}₫`;

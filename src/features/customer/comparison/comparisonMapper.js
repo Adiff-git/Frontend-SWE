@@ -1,3 +1,5 @@
+import { toProductListingBase } from '../products/productMappers.js';
+
 export const MIN_COMPARE = 2; // backend rejects fewer than 2
 export const MAX_COMPARE = 3; // UI limit (backend allows 4)
 
@@ -55,11 +57,8 @@ export function toCandidate(item) {
   const price = item.displayPrice ? Number(item.displayPrice.amount) : null;
   const original = item.pricing?.originalPrice ? Number(item.pricing.originalPrice.amount) : null;
   return {
-    id: item.id,
-    name: item.name,
-    image: item.primaryImageUrl,
+    ...toProductListingBase(item),
     price,
     oldPrice: price !== null && original !== null && original > price ? original : null,
-    inStock: item.availability?.status === 'IN_STOCK',
   };
 }

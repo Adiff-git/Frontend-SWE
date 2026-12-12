@@ -1,5 +1,5 @@
 import { IconSearch } from "@tabler/icons-react";
-import ProductCard from "./ProductCard";
+import ProductCard from "../products/ProductCard.jsx";
 import "./FeaturedProducts.css";
 
 export default function FeaturedProducts({ brands, activeBrand, addedProducts, addingProductId, onAddToCart, onBrandChange, onSearchChange, products, search }) {

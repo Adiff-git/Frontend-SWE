@@ -1,3 +1,4 @@
+import { toProductCardBase } from "../products/productMappers.js";
 import { listProducts } from "../../../api/products.js";
 import { api } from "../../../api/client";
 import { initialCategoryFilters } from "./categoryDefault";
@@ -11,13 +12,8 @@ export const SCREEN_RANGES = {
 };
 
 const toProductCard = (p) => ({
-  id: p.id,
-  name: p.name,
-  image: p.primaryImageUrl,
+  ...toProductCardBase(p),
   price: p.displayPrice ? Number(p.displayPrice.amount) : null,
-  inStock: p.availability?.status === "IN_STOCK",
-  status: p.availability?.status === "IN_STOCK" ? "Sẵn hàng" : "Hết hàng",
-  variantId: p.representativeVariantId,
   // brand and specs are not in the listing API (TODO)
 });
 
