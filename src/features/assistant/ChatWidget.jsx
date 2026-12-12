@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import Button from '../../components/Button'
 import useAuth from '../../hooks/useAuth'
@@ -72,6 +73,7 @@ function getActionLabel(actionType) {
 function ChatWidget() {
   const { user, generation } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useContext(QueryClientContext)
   const mockMode = isMockAssistantEnabled()
 
   const initialStored = loadStoredConversation(user?.id)
@@ -230,17 +232,29 @@ function ChatWidget() {
     setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'loading' } }))
     try {
       const outcome = await executePendingAction(action)
+      const actionType = action?.actionType || action?.type
+      if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
+        void queryClient?.invalidateQueries({ queryKey: ['cart'] })
+      }
       if (outcome?.navigateTo) {
         if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
         navigate(outcome.navigateTo, { state: outcome.state })
       }
       setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'confirmed' } }))
     } catch (error) {
+      let message = error?.message || 'Không thể thực hiện thao tác. Vui lòng thử lại.'
+      if (error?.status === 401) {
+        message = 'Vui lòng đăng nhập để thực hiện thao tác này.'
+      } else if (error?.status === 409) {
+        message = 'Sản phẩm đã hết hàng hoặc không đủ số lượng trong kho.'
+      } else if (error?.status === 422 && (action?.actionType === 'APPLY_VOUCHER' || action?.type === 'APPLY_VOUCHER')) {
+        message = 'Voucher không hợp lệ, đã hết hạn hoặc chưa đủ điều kiện áp dụng.'
+      }
       setActionStates((prev) => ({
         ...prev,
         [actionKey]: {
           status: 'error',
-          message: error?.message || 'Không thể thực hiện thao tác. Vui lòng thử lại.',
+          message,
         },
       }))
     }

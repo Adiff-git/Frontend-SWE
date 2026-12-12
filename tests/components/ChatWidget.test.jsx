@@ -256,4 +256,45 @@ describe('ChatWidget', () => {
       expect.objectContaining({ id: 'act-order-1', type: 'PLACE_ORDER' }),
     );
   });
+
+  it('shows clear error alerts when pending action fails (out of stock / invalid voucher)', async () => {
+    vi.spyOn(assistantApi, 'executePendingAction')
+      .mockRejectedValueOnce(Object.assign(new Error('Requested quantity is unavailable'), { status: 409 }))
+      .mockRejectedValueOnce(Object.assign(new Error('The selected voucher is not applicable.'), { status: 422 }));
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      answer: 'Vui lòng xác nhận thao tác.',
+      sessionId: 'sess-actions-err',
+      catalogVerified: true,
+      recommendedProductIds: [],
+      products: [],
+      pendingActions: [
+        {
+          actionType: 'ADD_TO_CART',
+          requiresConfirmation: true,
+          summary: 'Thêm 1x Samsung Galaxy Buds3 Pro vào giỏ hàng',
+          payload: { productVariantId: 'var-oos', quantity: 1 },
+        },
+        {
+          actionType: 'APPLY_VOUCHER',
+          requiresConfirmation: true,
+          summary: 'Áp dụng voucher EXPIRED50',
+          payload: { code: 'EXPIRED50' },
+        },
+      ],
+    });
+
+    renderWithProviders(<ChatWidget />, { authValue: authenticatedAuthValue });
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Thêm sản phẩm hết hàng và áp mã hết hạn' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    const confirmButtons = await screen.findAllByRole('button', { name: /^Xác nhận$/i });
+    fireEvent.click(confirmButtons[0]);
+    expect(await screen.findByText(/Sản phẩm đã hết hàng/i)).toBeInTheDocument();
+
+    fireEvent.click(confirmButtons[1]);
+    expect(await screen.findByText(/Voucher không hợp lệ/i)).toBeInTheDocument();
+  });
 });
