@@ -1,3 +1,4 @@
+import { listProducts } from "../../../api/products.js";
 import { api } from "../../../api/client";
 import { initialCategoryFilters } from "./categoryDefault";
 
@@ -40,21 +41,17 @@ export function getCategories() {
 
 export async function getCategoryProducts({ categoryId, filters, sort, page }) {
   const { minPrice, maxPrice } = initialCategoryFilters;
-  const data = await api.get(
-    "/api/products",
-    {
-      categoryId,
-      // The API rejects an empty brandId, so leave it out when nothing is picked
-      brandId: filters.brands.length ? filters.brands : undefined,
-      // The API only accepts specFilters together with a categoryId
-      specFilters: categoryId ? buildSpecFilters(filters) : undefined,
-      minPrice: filters.minPrice > minPrice ? String(filters.minPrice) : undefined,
-      maxPrice: filters.maxPrice < maxPrice ? String(filters.maxPrice) : undefined,
-      sort: SORT_MAP[sort],
-      page: page - 1,
-      size: PAGE_SIZE,
-    },
-    { auth: false },
-  );
+  const data = await listProducts({
+    categoryId,
+    // The API rejects an empty brandId, so leave it out when nothing is picked
+    brandId: filters.brands.length ? filters.brands : undefined,
+    // The API only accepts specFilters together with a categoryId
+    specFilters: categoryId ? buildSpecFilters(filters) : undefined,
+    minPrice: filters.minPrice > minPrice ? String(filters.minPrice) : undefined,
+    maxPrice: filters.maxPrice < maxPrice ? String(filters.maxPrice) : undefined,
+    sort: SORT_MAP[sort],
+    page: page - 1,
+    size: PAGE_SIZE,
+  });
   return { items: data.items.map(toProductCard), total: data.totalItems };
 }

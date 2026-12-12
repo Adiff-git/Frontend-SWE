@@ -6,3 +6,7 @@ export function getProductDetail(id, options = {}) {
     signal: options?.signal,
   });
 }
+
+export function listProducts(params, { signal } = {}) {
+  return api.get('/api/products', params, { auth: false, signal });
+}

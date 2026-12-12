@@ -1,3 +1,4 @@
+import { listProducts } from '../../../api/products.js';
 import { api } from '../../../api/client.js';
 
 // POST /api/products/compare — public, 2..4 products, all in the same category.
@@ -13,9 +14,8 @@ export function compareProducts(ids, { signal } = {}) {
 // GET /api/products?categoryId=... — candidates for the picker grid.
 export function listProductsByCategory(categoryId, { size = 12, signal } = {}) {
   const timeout = AbortSignal.timeout(15_000);
-  return api.get(
-    '/api/products',
+  return listProducts(
     { categoryId, size },
-    { auth: false, signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
+    { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
   );
 }
