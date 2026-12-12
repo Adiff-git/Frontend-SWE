@@ -6,6 +6,7 @@ import useAuth from "../../../hooks/useAuth";
 import useCart from "../cart/useCart.js";
 import { buildAddIntent, readAddIntent } from "../cart/cartIntent.js";
 import { MAX_CART_QUANTITY } from "../cart/cartValidation.js";
+import { cartQueryKey } from "../cart/cartQueries.js";
 import { mapApiError } from "../cart/cartReasons.js";
 import "./ProductHero.css";
 
@@ -51,7 +52,7 @@ export default function ProductHero({ product, inStock = true }) {
       setLocalBusy(true);
       try {
         await addItem({ productVariantId: option.variantId, quantity: displayedQuantity });
-        if (user?.id) await queryClient.invalidateQueries({ queryKey: ["cart", user.id, generation] });
+        if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
         if (active) setLocalMessage("Đã thêm sản phẩm vào giỏ hàng.");
         navigate(location.pathname, { replace: true, state: null });
       } catch (error) {
@@ -88,7 +89,7 @@ export default function ProductHero({ product, inStock = true }) {
     setLocalBusy(true);
     try {
       await addItem({ productVariantId: option.variantId, quantity: displayedQuantity });
-      if (user?.id) await queryClient.invalidateQueries({ queryKey: ["cart", user.id, generation] });
+      if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
       setLocalMessage("Đã thêm sản phẩm vào giỏ hàng.");
     } catch (error) {
       setLocalMessage(mapApiError(error));

@@ -6,13 +6,13 @@ import {
   addCartItem,
   applyCartVoucher,
   changeCartVariant,
-  getCart,
   removeCartItem,
   removeCartVoucher,
   selectAllCartItems,
   selectCartItem,
   updateCartQuantity,
 } from './cartApi';
+import { cartQueryOptions } from './cartQueries.js';
 import { toCartView } from './cartMappers';
 import { mapApiError } from './cartReasons';
 
@@ -24,23 +24,20 @@ export function useCart() {
   const auth = useAuth();
   const user = USE_MOCKS ? { id: 'mock-user' } : auth.user;
   const generation = auth.generation;
-  const isAuthenticated = USE_MOCKS || auth.isAuthenticated;  
+  const isAuthenticated = USE_MOCKS || auth.isAuthenticated;
 
-  // const { user, generation, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
-  const cartKey = useMemo(() => ['cart', user?.id, generation], [user?.id, generation]);
+  const options = useMemo(
+    () => cartQueryOptions({ userId: user?.id, generation, isAuthenticated }),
+    [user?.id, generation, isAuthenticated],
+  );
+  const cartKey = options.queryKey;
   const walletPrefix = useMemo(() => ['cart', 'voucherWallet'], []);
   const scope = useMemo(() => ({ id: `cart:${user?.id ?? 'guest'}:${generation}` }), [user?.id, generation]);
   const [notice, setNotice] = useState('');
   const [variantOptions, setVariantOptions] = useState({});
 
-  const query = useQuery({
-    queryKey: cartKey,
-    queryFn: ({ signal }) => getCart({ signal }),
-    enabled: isAuthenticated && Boolean(user?.id),
-    staleTime: 0,
-    retry: false,
-  });
+  const query = useQuery(options);
 
   const cart = useMemo(() => toCartView(query.data), [query.data]);
 

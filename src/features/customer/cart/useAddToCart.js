@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import useAuth from "../../../hooks/useAuth";
 import { addCartItem } from "./cartApi";
+import { cartQueryKey } from "./cartQueries.js";
 import { mapApiError } from "./cartReasons";
 
 export default function useAddToCart() {
@@ -30,7 +31,7 @@ export default function useAddToCart() {
     try {
       await addCartItem({ productVariantId: product.variantId, quantity: 1 });
       setAddedProducts((current) => current.includes(product.id) ? current : [...current, product.id]);
-      if (user?.id) await queryClient.invalidateQueries({ queryKey: ["cart", user.id, generation] });
+      if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
     } catch (error) {
       setMessage(mapApiError(error));
     } finally {
