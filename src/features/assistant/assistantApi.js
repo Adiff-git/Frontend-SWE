@@ -4,6 +4,7 @@ import { getMockAssistantResponse } from './mockAssistant';
 export const MAX_CHAT_MESSAGE_LENGTH = 4000;
 export const MAX_CHAT_HISTORY_MESSAGES = 20;
 export const MAX_PRODUCT_CARDS = 3;
+export const MAX_PENDING_ACTIONS = 3;
 export const CHAT_TIMEOUT_MS = 40_000;
 
 export function isMockAssistantEnabled() {
@@ -28,6 +29,19 @@ export function normalizeAssistantProduct(item) {
   };
 }
 
+export function normalizePendingAction(item) {
+  if (!item || typeof item !== 'object') return null;
+  const actionType = item.actionType || item.action_type;
+  if (!['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER'].includes(actionType)) return null;
+  if (typeof item.summary !== 'string' || !item.summary.trim()) return null;
+  return {
+    actionType,
+    requiresConfirmation: true,
+    summary: item.summary.trim(),
+    payload: item.payload && typeof item.payload === 'object' ? item.payload : {},
+  };
+}
+
 export function normalizeAssistantResponse(data) {
   if (!data || typeof data !== 'object' || typeof data.answer !== 'string' || !data.answer.trim()) {
     throw new ApiError(502, 'Phản hồi từ trợ lý AI không hợp lệ.', { code: 'CONTRACT_MISMATCH' });
@@ -38,6 +52,10 @@ export function normalizeAssistantResponse(data) {
   const recommendedProductIds = Array.isArray(data.recommendedProductIds)
     ? data.recommendedProductIds.filter((id) => typeof id === 'string' && id.trim()).slice(0, MAX_PRODUCT_CARDS)
     : [];
+  const rawActions = data.pendingActions ?? data.pending_actions;
+  const pendingActions = Array.isArray(rawActions)
+    ? rawActions.map(normalizePendingAction).filter(Boolean).slice(0, MAX_PENDING_ACTIONS)
+    : [];
   return {
     requestId: data.requestId ?? null,
     sessionId: data.sessionId ?? null,
@@ -45,7 +63,25 @@ export function normalizeAssistantResponse(data) {
     catalogVerified: Boolean(data.catalogVerified),
     recommendedProductIds,
     products,
+    pendingActions,
   };
+}
+
+export async function executePendingAction(action, { useMock = isMockAssistantEnabled() } = {}) {
+  if (!action) throw new ApiError(400, 'Hành động không hợp lệ.');
+  if (action.actionType === 'PLACE_ORDER') {
+    return { navigateTo: '/checkout', state: action.payload };
+  }
+  if (useMock) {
+    return { ok: true, mocked: true };
+  }
+  if (action.actionType === 'ADD_TO_CART') {
+    return api.post('/api/me/cart/items', action.payload);
+  }
+  if (action.actionType === 'APPLY_VOUCHER') {
+    return api.put('/api/me/cart/voucher', action.payload);
+  }
+  throw new ApiError(400, 'Loại hành động không được hỗ trợ.');
 }
 
 export async function sendAssistantMessage(
