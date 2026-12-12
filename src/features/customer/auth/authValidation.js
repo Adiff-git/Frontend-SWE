@@ -1,4 +1,5 @@
-const length = (value) => [...value].length;
+import { countCodePoints } from '../utils/stringUtils.js';
+
 const passwordBytes = (value) => new TextEncoder().encode(value).length;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -10,13 +11,13 @@ export function validateAuth(values, signup) {
     errors.email = 'Vui lòng nhập email.';
   } else if (signup && !EMAIL_REGEX.test(email)) {
     errors.email = 'Email không hợp lệ. Ví dụ: bạn@example.com';
-  } else if (length(email) > 254) {
+  } else if (countCodePoints(email) > 254) {
     errors.email = 'Email quá dài.';
   }
 
   if (!values.password) {
     errors.password = 'Vui lòng nhập mật khẩu.';
-  } else if (signup && length(values.password) < 8) {
+  } else if (signup && countCodePoints(values.password) < 8) {
     errors.password = 'Mật khẩu cần ít nhất 8 ký tự.';
   } else if (passwordBytes(values.password) > 72) {
     errors.password = 'Mật khẩu quá dài (tối đa 72 byte UTF-8).';
@@ -26,7 +27,7 @@ export function validateAuth(values, signup) {
     errors.confirmPassword = 'Mật khẩu xác nhận chưa khớp.';
   }
 
-  if (signup && length((values.displayName || '').trim()) > 100) {
+  if (signup && countCodePoints((values.displayName || '').trim()) > 100) {
     errors.displayName = 'Tên hiển thị không được quá 100 ký tự.';
   }
 

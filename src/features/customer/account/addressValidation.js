@@ -1,9 +1,8 @@
-const PHONE_REGEX = /^0\d{9}$/;
+import { countStringCodePoints as countCodePoints } from '../utils/stringUtils.js';
 
-export function countCodePoints(str) {
-  if (typeof str !== 'string') return 0;
-  return [...str].length;
-}
+export { countCodePoints };
+
+const PHONE_REGEX = /^0\d{9}$/;
 
 export function validateAddress(values) {
   const errors = {};

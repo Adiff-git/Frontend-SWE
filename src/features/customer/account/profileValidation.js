@@ -1,9 +1,8 @@
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+import { countStringCodePoints as countCodePoints } from '../utils/stringUtils.js';
 
-export function countCodePoints(str) {
-  if (typeof str !== 'string') return 0;
-  return [...str].length;
-}
+export { countCodePoints };
+
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isProfileDirty(draft, baseline = {}) {
   const clean = (val) => (typeof val === 'string' ? val.trim() : val || '');
