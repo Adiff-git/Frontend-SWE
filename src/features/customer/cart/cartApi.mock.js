@@ -1,8 +1,8 @@
 import { initialCartItems } from '../../../mocks/cart.js';
+import { isValidQuantity, MAX_CART_QUANTITY } from './cartValidation.js';
 
 const STORAGE_KEY = 'mock-cart-v1';
 const LATENCY_MS = 250;
-const MAX_QTY = 999;
 
 // ---- Mock catalog (variants + stock) ---------------------------------
 export const mockVariants = {
@@ -210,8 +210,8 @@ function findRow(itemId) {
 }
 
 function assertQuantity(quantity) {
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY) {
-    throw mockError(400, 'Quantity must be between 1 and 999.', 'VALIDATION_ERROR');
+  if (!isValidQuantity(quantity)) {
+    throw mockError(400, `Quantity must be between 1 and ${MAX_CART_QUANTITY}.`, 'VALIDATION_ERROR');
   }
 }
 

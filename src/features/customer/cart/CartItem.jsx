@@ -1,6 +1,7 @@
 import { IconCheck, IconTrash } from '@tabler/icons-react';
 import VariantPicker from './VariantPicker.jsx';
 import { useState } from 'react';
+import { MAX_CART_QUANTITY } from './cartValidation.js';
 import './CartItem.css';
 
 export default function CartItem({
@@ -14,7 +15,7 @@ export default function CartItem({
   onRemove,
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const incrementDisabled = busy || item.quantity >= 999
+  const incrementDisabled = busy || item.quantity >= MAX_CART_QUANTITY
     || Boolean(item.availability && item.quantity >= item.availability.availableQuantity && !item.purchasable);
 
   function openPicker() {

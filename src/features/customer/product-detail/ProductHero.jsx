@@ -5,6 +5,7 @@ import { IconCamera, IconShieldCheck, IconShoppingBag, IconShoppingCart } from "
 import useAuth from "../../../hooks/useAuth";
 import useCart from "../cart/useCart.js";
 import { buildAddIntent, readAddIntent } from "../cart/cartIntent.js";
+import { MAX_CART_QUANTITY } from "../cart/cartValidation.js";
 import { mapApiError } from "../cart/cartReasons.js";
 import "./ProductHero.css";
 
@@ -22,7 +23,7 @@ export default function ProductHero({ product, inStock = true }) {
   const restoredIndex = intent?.variantId ? options.findIndex((entry) => entry.variantId === intent.variantId) : -1;
   const restoredTarget = restoredIndex >= 0 ? options[restoredIndex] : null;
   const restoredQuantity = restoredTarget
-    ? Math.min(Math.max(intent?.quantity || 1, 1), Math.min(restoredTarget.inventory || 999, 999))
+    ? Math.min(Math.max(intent?.quantity || 1, 1), Math.min(restoredTarget.inventory || MAX_CART_QUANTITY, MAX_CART_QUANTITY))
     : 1;
   const [selected, setSelected] = useState(restoredIndex >= 0 ? restoredIndex : 0);
   const [quantity, setQuantity] = useState(restoredQuantity);
