@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getProductDetail, listProductsByCategory } from './comparisonApi.js';
+import { getProductDetail } from '../../../api/products.js';
+import { listProductsByCategory } from './comparisonApi.js';
 import { toCandidate } from './comparisonMapper.js';
 
 /**

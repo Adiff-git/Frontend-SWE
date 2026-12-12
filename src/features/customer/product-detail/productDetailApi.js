@@ -1,4 +1,5 @@
 import { api } from '../../../api/client.js';
+import { getProductDetail } from '../../../api/products.js';
 import { filterVariantsForProduct } from '../cart/cartMappers.js';
 import { highlights as mockHighlights, product as mockProduct } from '../../../mocks/product-detail.js';
 
@@ -247,10 +248,6 @@ export function toProductDetailViewModel({ product, reviews, summary, similar } 
 
 function publicRequestOptions(options) {
   return { auth: false, signal: options?.signal };
-}
-
-export function getProductDetail(id, options = {}) {
-  return api.get(`/api/products/${encodeURIComponent(id)}`, undefined, publicRequestOptions(options));
 }
 
 export function getProductVariants(id, options = {}) {
