@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCart, listAddresses, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
+import { getAddresses } from "../../../api/addresses.js";
+import { getCart, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
 
 const MESSAGES = {
   CHECKOUT_IN_PROGRESS: "Đơn hàng đang được xử lý, vui lòng thử lại sau giây lát.",
@@ -24,7 +25,7 @@ function toCheckoutError(err) {
 function fetchCheckoutData() {
   return Promise.all([
     getCart(),
-    listAddresses(),
+    getAddresses(),
     listVouchers().catch(() => ({ items: [] })),
     listPaymentMethods(),
   ]);
