@@ -1,9 +1,9 @@
+import { toggleSelection } from "./filterUtils.js";
 import "./FilterToggleGroup.css";
 
 export default function FilterToggleGroup({ title, filterKey, items, selected, onChange, layout, values, selectedValue, icon }) {
   function toggle(value) {
-    const next = selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value];
-    onChange(filterKey, next);
+    onChange(filterKey, toggleSelection(selected, value));
   }
 
   function selectValue(value) {

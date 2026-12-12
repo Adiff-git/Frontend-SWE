@@ -1,9 +1,9 @@
+import { toggleSelection } from "./filterUtils.js";
 import "./FilterCheckGroup.css";
 
 export default function FilterCheckGroup({ title, filterKey, items, selected, onChange }) {
   function toggle(value) {
-    const next = selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value];
-    onChange(filterKey, next);
+    onChange(filterKey, toggleSelection(selected, value));
   }
 
   return (
