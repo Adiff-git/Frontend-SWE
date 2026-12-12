@@ -1,3 +1,4 @@
+import QuantityStepper from '../../../components/QuantityStepper.jsx';
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -118,7 +119,16 @@ export default function ProductHero({ product, inStock = true }) {
         <div className="product-hero__storage" role="group" aria-label="Dung lượng bộ nhớ">{options.map((item, index) => <button type="button" key={`${item.variantId || item.storage}-${index}`} className={selectedIndex === index ? "product-hero__storage-option is-selected" : "product-hero__storage-option"} aria-pressed={selectedIndex === index} onClick={() => { setSelected(index); setLocalMessage(""); }}><strong>{item.storage}</strong><span>{money(item.price)}</span></button>)}</div>
         <div className="product-hero__stock">{canPurchase ? `✓  Còn ${option.inventory} máy · Có thể đặt hàng` : "Hết hàng"}</div>
         <div className="product-hero__option-label"><span>Số lượng:</span><span>Tối đa {maxQuantity} chiếc</span></div>
-        <div className="product-hero__stepper"><button type="button" aria-label="Giảm số lượng" disabled={!canPurchase || displayedQuantity === 1} onClick={() => setQuantity(displayedQuantity - 1)}>−</button><output aria-live="polite">{displayedQuantity}</output><button type="button" aria-label="Tăng số lượng" disabled={!canPurchase || displayedQuantity >= maxQuantity} onClick={() => setQuantity(displayedQuantity + 1)}>+</button></div>
+        <QuantityStepper
+          className="product-hero__stepper"
+          value={displayedQuantity}
+          onChange={setQuantity}
+          decrementDisabled={!canPurchase || displayedQuantity === 1}
+          incrementDisabled={!canPurchase || displayedQuantity >= maxQuantity}
+          decrementLabel="Giảm số lượng"
+          incrementLabel="Tăng số lượng"
+          ariaLive="polite"
+        />
         <div className="product-hero__actions"><button type="button" className="product-hero__buy" disabled={!canPurchase} onClick={() => setLocalMessage("Đây là bản xem trước, chưa hỗ trợ đặt hàng.")}><IconShoppingBag size={18} /> MUA NGAY</button><button type="button" className="product-hero__cart" disabled={!canPurchase || localBusy || cartBusy} onClick={handleAddToCart}><IconShoppingCart size={18} /> Thêm vào giỏ hàng</button></div>
         {message && <p className="product-hero__message" role="status">{message}</p>}
       </div>

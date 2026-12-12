@@ -27,9 +27,9 @@
 .product-hero__storage-option span { color: var(--color-text-secondary); font-size: 12px; }
 .product-hero__stock { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-subtle); color: var(--color-success); font-size: 13px; }
 .product-hero__stepper { display: flex; gap: 12px; align-items: center; }
-.product-hero__stepper button, .product-hero__stepper output { display: grid; place-items: center; height: 36px; border: 0; border-radius: 12px; font-family: var(--font-family-heading); font-weight: 700; }
-.product-hero__stepper button { width: 36px; background: var(--color-surface-subtle); cursor: pointer; }
-.product-hero__stepper button:disabled { opacity: .45; cursor: default; }
+.product-hero__stepper button, .product-hero__stepper output { height: 36px; border: 0; border-radius: 12px; font-family: var(--font-family-heading); font-weight: 700; }
+.product-hero__stepper button { width: 36px; background: var(--color-surface-subtle); }
+.product-hero__stepper button:disabled { opacity: .45; }
 .product-hero__stepper output { width: 48px; border: 1px solid var(--color-border); }
 .product-hero__actions { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 24px; }
 .product-hero__actions button { display: flex; justify-content: center; align-items: center; gap: 8px; height: 48px; border-radius: 12px; font-family: var(--font-family-heading); font-weight: 700; cursor: pointer; }

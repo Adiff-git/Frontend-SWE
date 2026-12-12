@@ -15,9 +15,8 @@
 .cart-item__prices { display: grid; gap: 2px; font: 700 20px/1.35 var(--font-family-heading); white-space: nowrap; }
 .cart-item__prices span { color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
 .cart-item__quantity { display: grid; grid-template-columns: 42px 1fr 42px; width: 94px; height: 44px; border: 1px solid var(--color-border); border-radius: 8px; }
-.cart-item__quantity button, .cart-item__quantity output { display: grid; place-items: center; border: 0; background: transparent; }
-.cart-item__quantity button { cursor: pointer; }
-.cart-item__quantity button:disabled { opacity: .4; cursor: default; }
+.cart-item__quantity button, .cart-item__quantity output { border: 0; background: transparent; }
+.cart-item__quantity button:disabled { opacity: .4; }
 .cart-item__quantity output { font-size: 14px; }
 .cart-item__remove { display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
 .cart-item__remove:hover { background: var(--color-surface-subtle); }
