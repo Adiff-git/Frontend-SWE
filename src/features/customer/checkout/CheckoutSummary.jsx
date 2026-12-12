@@ -1,5 +1,6 @@
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
+import { formatVariantDescription } from "../products/productUtils.js";
 import "./CheckoutSummary.css";
 
 const money = (price) => `${new Intl.NumberFormat("vi-VN").format(price ?? 0)}₫`;
@@ -17,7 +18,7 @@ export default function CheckoutSummary({
     <header className="checkout-summary__header" data-node-id="299:1982"><h2>Tóm tắt đơn hàng</h2><span>{items.length} món</span></header>
     <div className="checkout-summary__items" data-node-id="299:1986">{items.map((item, index) => <article className="checkout-summary__item" key={item.id} data-node-id={index === 0 ? "299:1987" : "299:1995"}>
       {item.primaryImageUrl ? <img src={item.primaryImageUrl} alt="" /> : <div className="checkout-summary__thumb-placeholder" />}
-      <div><strong>{item.productName}</strong><span>{[...Object.values(item.options ?? {}), item.sku].join(" · ")}</span><small>SL {item.quantity}</small></div>
+      <div><strong>{item.productName}</strong><span>{formatVariantDescription(item.options, item.sku)}</span><small>SL {item.quantity}</small></div>
       <b>{money(item.subtotal?.amount)}</b>
     </article>)}</div>
     <div className="checkout-summary__ledger">

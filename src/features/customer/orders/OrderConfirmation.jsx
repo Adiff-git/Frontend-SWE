@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { formatVariantDescription } from "../products/productUtils.js";
 import "../storefront/StorefrontPage.css";
 import "./OrderConfirmation.css";
 
@@ -41,7 +42,7 @@ export default function OrderConfirmation({ order, skippedItems }) {
             {item.primaryImageUrl ? <img src={item.primaryImageUrl} alt="" /> : <div className="order-confirmation__thumb" />}
             <div>
               <strong>{item.productNameSnapshot}</strong>
-              <span>{[...Object.values(item.variantOptionsSnapshot ?? {}), item.variantSkuSnapshot].join(" · ")}</span>
+              <span>{formatVariantDescription(item.variantOptionsSnapshot, item.variantSkuSnapshot)}</span>
               <small>SL {item.quantity}</small>
             </div>
             <b>{money(item.lineTotal.amount)}</b>
