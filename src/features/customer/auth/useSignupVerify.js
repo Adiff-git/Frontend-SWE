@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import useAutoDismiss from '../../../hooks/useAutoDismiss.js';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../../../hooks/useAuth';
 import { resendRegistration } from '../../../api/auth';
@@ -73,30 +74,12 @@ export default function useSignupVerify() {
   }, [resendCooldown]);
 
   // Auto-dismiss resend notice after 4s or on user interaction elsewhere
-  useEffect(() => {
-    if (!notice) return;
-
-    const timer = setTimeout(() => {
-      setNotice(null);
-    }, 4000);
-
-    function handleInteraction(e) {
-      if (e.target.closest?.('.signup-verify__notice--info')) return;
-      setNotice(null);
-    }
-
-    const interactionTimeout = setTimeout(() => {
-      document.addEventListener('click', handleInteraction);
-      document.addEventListener('keydown', handleInteraction);
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(interactionTimeout);
-      document.removeEventListener('click', handleInteraction);
-      document.removeEventListener('keydown', handleInteraction);
-    };
-  }, [notice]);
+  useAutoDismiss({
+    notice,
+    onDismiss: () => setNotice(null),
+    ignoreSelector: '.signup-verify__notice--info',
+    interactionEvent: 'click',
+  });
 
   function finish() {
     setCompletingAuth(false);
