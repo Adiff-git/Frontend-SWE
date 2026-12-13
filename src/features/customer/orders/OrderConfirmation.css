@@ -79,6 +79,8 @@
 }
 
 .order-confirmation__actions {
+    align-items: center;
+    flex-wrap: wrap;
     display: flex;
     gap: 12px;
     justify-content: center;

@@ -1,21 +1,13 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getOrder } from "./ordersApi.js";
 
 export default function useOrder(orderId) {
-  const [result, setResult] = useState({ orderId: null, order: null, error: null });
-
-  useEffect(() => {
-    let cancelled = false;
-    getOrder(orderId)
-      .then((order) => { if (!cancelled) setResult({ orderId, order, error: null }); })
-      .catch((error) => { if (!cancelled) setResult({ orderId, order: null, error }); });
-    return () => { cancelled = true; };
-  }, [orderId]);
-
-  // Until the saved result belongs to this orderId, we are still loading
-  const loading = result.orderId !== orderId;
-  const order = loading ? null : result.order;
-  const error = loading ? null : result.error;
-
-  return { order, loading, error, notFound: error?.status === 404 };
+  const valid = /^[1-9]\d{0,18}$/.test(orderId);
+  const { data, isPending, error } = useQuery({
+    queryKey: ["orders", "detail", orderId],
+    queryFn: () => getOrder(orderId),
+    enabled: valid,
+    retry: false,
+  });
+  return { order: data, loading: valid && isPending, error, notFound: !valid || error?.status === 404 };
 }

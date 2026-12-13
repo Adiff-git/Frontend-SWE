@@ -67,6 +67,7 @@ function App({ googleCallback }) {
             </Route>
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/orders/:orderId/confirmation" element={<ConfirmationPage />} />
+            <Route path="/orders/:orderId" element={<ConfirmationPage detail />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
