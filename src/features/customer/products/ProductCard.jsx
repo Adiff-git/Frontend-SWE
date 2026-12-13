@@ -29,7 +29,7 @@ export default function ProductCard({ added, adding = false, onAddToCart, produc
           {product.colorName && <span className="product-card__color-name">{product.colorName}</span>}
         </div>
       )}
-      <h3 className="product-card__name">{product.name}</h3>
+      <h3 className="product-card__name" title={product.name}>{product.name}</h3>
       {product.specs?.length > 0 && (
         <div className="product-card__specs">
           {product.specs.map((spec) => <span key={spec}>{spec}</span>)}
