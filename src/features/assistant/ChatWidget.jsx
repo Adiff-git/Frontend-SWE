@@ -174,6 +174,7 @@ function ChatWidget() {
         catalogVerified: result.catalogVerified,
         products: result.products,
         pendingActions: result.pendingActions,
+        quickReplies: result.quickReplies,
       }
 
       setMessages((previous) => [...previous, response])
@@ -578,6 +579,23 @@ function ChatWidget() {
                     })}
                   </ul>
                 )}
+                {message.role === 'assistant' &&
+                  message.id === messages[messages.length - 1]?.id &&
+                  message.quickReplies?.length > 0 && (
+                    <div className="chat-widget__suggestions" aria-label="Gợi ý trả lời nhanh">
+                      {message.quickReplies.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          className="chat-widget__chip"
+                          disabled={isLoading}
+                          onClick={() => submitText(option)}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  )}
               </div>
             ))}
           </div>

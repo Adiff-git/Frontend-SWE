@@ -297,4 +297,56 @@ describe('ChatWidget', () => {
     fireEvent.click(confirmButtons[1]);
     expect(await screen.findByText(/Voucher không hợp lệ/i)).toBeInTheDocument();
   });
+
+  it('extracts quickReplies from trailing suggestion line and sends option on chip click', async () => {
+    const normalized = assistantApi.normalizeAssistantResponse({
+      answer:
+        'Đã tìm được 2 mẫu laptop phù hợp kèm giá sau voucher.\nGợi ý chọn nhanh: [Ưu tiên RAM 16GB] | [Mỏng nhẹ pin lâu] | [Thêm mẫu 1 vào giỏ]',
+      catalogVerified: true,
+    });
+    expect(normalized.answer).toBe('Đã tìm được 2 mẫu laptop phù hợp kèm giá sau voucher.');
+    expect(normalized.quickReplies).toEqual([
+      'Ưu tiên RAM 16GB',
+      'Mỏng nhẹ pin lâu',
+      'Thêm mẫu 1 vào giỏ',
+    ]);
+
+    const sendSpy = vi
+      .spyOn(assistantApi, 'sendAssistantMessage')
+      .mockResolvedValueOnce({
+        answer: 'Đây là các mẫu laptop phù hợp.',
+        sessionId: 'sess-qr-1',
+        catalogVerified: true,
+        recommendedProductIds: [],
+        products: [],
+        pendingActions: [],
+        quickReplies: ['Ưu tiên RAM 16GB', 'Mỏng nhẹ pin lâu'],
+      })
+      .mockResolvedValueOnce({
+        answer: 'Dưới đây là mẫu RAM 16GB kèm giá sau voucher.',
+        sessionId: 'sess-qr-1',
+        catalogVerified: true,
+        recommendedProductIds: [],
+        products: [],
+        pendingActions: [],
+        quickReplies: [],
+      });
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Tư vấn laptop học lập trình tầm 15 triệu' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    const chip = await screen.findByRole('button', { name: 'Ưu tiên RAM 16GB' });
+    fireEvent.click(chip);
+
+    expect(await screen.findByText('Dưới đây là mẫu RAM 16GB kèm giá sau voucher.')).toBeInTheDocument();
+    expect(sendSpy).toHaveBeenCalledTimes(2);
+    expect(sendSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'Ưu tiên RAM 16GB', sessionId: 'sess-qr-1' }),
+      expect.any(Object),
+    );
+  });
 });

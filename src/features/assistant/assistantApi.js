@@ -5,6 +5,8 @@ export const MAX_CHAT_MESSAGE_LENGTH = 4000;
 export const MAX_CHAT_HISTORY_MESSAGES = 20;
 export const MAX_PRODUCT_CARDS = 3;
 export const MAX_PENDING_ACTIONS = 3;
+export const MAX_QUICK_REPLIES = 4;
+export const MAX_QUICK_REPLY_CHARS = 80;
 export const CHAT_TIMEOUT_MS = 40_000;
 
 export function isMockAssistantEnabled() {
@@ -42,6 +44,50 @@ export function normalizePendingAction(item) {
   };
 }
 
+const QUICK_REPLY_LINE_RE =
+  /^(?:[-*]\s*)?(?:\*\*)?(?:gợi ý chọn nhanh|lựa chọn nhanh)(?:\*\*)?\s*:\s*(.+)$|^\[\[?\s*QUICK_REPLIES\s*:\s*(.+?)\s*\]?\]$/i;
+
+function parseQuickReplyItems(items) {
+  const options = [];
+  const seen = new Set();
+  for (const raw of items) {
+    if (typeof raw !== 'string') continue;
+    let cleaned = raw.trim().replace(/^\[+|\]+$/g, '').replace(/^["'“”]+|["'“”]+$/g, '').trim();
+    if (cleaned.startsWith('**') && cleaned.endsWith('**') && cleaned.length > 4) {
+      cleaned = cleaned.slice(2, -2).trim();
+    }
+    if (!cleaned || cleaned.length > MAX_QUICK_REPLY_CHARS) continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      options.push(cleaned);
+    }
+    if (options.length >= MAX_QUICK_REPLIES) break;
+  }
+  return options;
+}
+
+export function extractQuickRepliesFromAnswer(rawAnswer) {
+  if (typeof rawAnswer !== 'string') return { answer: '', quickReplies: [] };
+  const lines = rawAnswer.split(/\r?\n/);
+  let lastIdx = lines.length - 1;
+  while (lastIdx >= 0 && !lines[lastIdx].trim()) lastIdx -= 1;
+  if (lastIdx < 0) return { answer: rawAnswer, quickReplies: [] };
+
+  const match = lines[lastIdx].trim().match(QUICK_REPLY_LINE_RE);
+  if (!match) return { answer: rawAnswer, quickReplies: [] };
+
+  const payload = match[1] || match[2] || '';
+  const quickReplies = parseQuickReplyItems(payload.split('|'));
+  if (quickReplies.length === 0) return { answer: rawAnswer, quickReplies: [] };
+
+  const stripped = lines.slice(0, lastIdx).join('\n').trimEnd();
+  return {
+    answer: stripped || rawAnswer,
+    quickReplies,
+  };
+}
+
 export function normalizeAssistantResponse(data) {
   if (!data || typeof data !== 'object' || typeof data.answer !== 'string' || !data.answer.trim()) {
     throw new ApiError(502, 'Phản hồi từ trợ lý AI không hợp lệ.', { code: 'CONTRACT_MISMATCH' });
@@ -56,14 +102,22 @@ export function normalizeAssistantResponse(data) {
   const pendingActions = Array.isArray(rawActions)
     ? rawActions.map(normalizePendingAction).filter(Boolean).slice(0, MAX_PENDING_ACTIONS)
     : [];
+  const extracted = extractQuickRepliesFromAnswer(data.answer);
+  const rawQuickReplies = data.quickReplies ?? data.quick_replies;
+  const explicitQuickReplies = Array.isArray(rawQuickReplies)
+    ? parseQuickReplyItems(rawQuickReplies)
+    : [];
+  const quickReplies =
+    explicitQuickReplies.length > 0 ? explicitQuickReplies : extracted.quickReplies;
   return {
     requestId: data.requestId ?? null,
     sessionId: data.sessionId ?? null,
-    answer: data.answer,
+    answer: extracted.answer,
     catalogVerified: Boolean(data.catalogVerified),
     recommendedProductIds,
     products,
     pendingActions,
+    quickReplies,
   };
 }
 
