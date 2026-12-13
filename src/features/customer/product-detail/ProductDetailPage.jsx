@@ -51,7 +51,12 @@ export default function ProductDetailPage() {
           <div className="product-detail__availability"><span>● Kho máy Flagship sẵn hàng</span><span> / </span> Chính Hãng VN/A (Apple Store Authorized)</div>
         </div>
         <ProductHero product={data.product} inStock={data.inStock} />
-        <ShareProduct key={id} productId={id} />
+        <div className="product-detail__tools">
+          <ShareProduct key={id} productId={id} />
+          <Link className="product-detail__compare" to={`/comparison?ids=${encodeURIComponent(id)}`}>
+            So sánh sản phẩm
+          </Link>
+        </div>
         <ProductHighlights highlights={data.highlights} />
         <ProductSpecifications specifications={data.specifications} />
         <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} />

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import CartItems from './CartItems.jsx';
 import CartNotice from './CartNotice.jsx';
 import CartSummary from './CartSummary.jsx';
@@ -8,6 +8,7 @@ import useVoucherWallet from './useVoucherWallet.js';
 import './CartPage.css';
 
 export default function CartPage() {
+  const navigate = useNavigate();
   const cart = useCart();
   const wallet = useVoucherWallet();
   const message = cart.notice || (cart.isError ? cart.error : '');
@@ -21,7 +22,7 @@ export default function CartPage() {
   };
 
   function handleCheckout() {
-    cart.setNotice('Bước đặt hàng nằm ngoài phạm vi tích hợp giỏ hàng này.');
+    navigate('/checkout');
   }
 
   async function handleVariantRequest(productId) {
