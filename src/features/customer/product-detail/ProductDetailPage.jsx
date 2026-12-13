@@ -7,6 +7,7 @@ import ProductHighlights from "./ProductHighlights.jsx";
 import ProductSpecifications from "./ProductSpecifications.jsx";
 import ProductReviews from "./ProductReviews.jsx";
 import SimilarProducts from "./SimilarProducts.jsx";
+import ShareProduct from "./ShareProduct.jsx";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -50,6 +51,7 @@ export default function ProductDetailPage() {
           <div className="product-detail__availability"><span>● Kho máy Flagship sẵn hàng</span><span> / </span> Chính Hãng VN/A (Apple Store Authorized)</div>
         </div>
         <ProductHero product={data.product} inStock={data.inStock} />
+        <ShareProduct key={id} productId={id} />
         <ProductHighlights highlights={data.highlights} />
         <ProductSpecifications specifications={data.specifications} />
         <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} />

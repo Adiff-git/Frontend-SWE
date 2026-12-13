@@ -304,3 +304,11 @@ export async function getProductDetailData(id, options = {}) {
     },
   };
 }
+
+export function createProductShareLink(productId) {
+  return api.post(
+    `/api/products/${encodeURIComponent(productId)}/share-link`,
+    undefined, // the endpoint rejects a request body
+    { auth: false }, // public, so an expired token can't cause a 401
+  );
+}
