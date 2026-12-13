@@ -12,7 +12,7 @@ export default function ComparisonProductCard({ product }) {
         alt={product.name}
         data-node-id={product.imageNodeId}
       />
-      <h2 className="comparison-product-card__name" data-node-id={product.nameNodeId}>
+      <h2 className="comparison-product-card__name" title={product.name} data-node-id={product.nameNodeId}>
         {product.name}
       </h2>
       <p className="comparison-product-card__price" data-node-id={product.priceNodeId}>
