@@ -1,12 +1,14 @@
 import "./ProductReviews.css";
+import { ReviewActions } from "../reviews/ReviewDialog";
+import useMyReviews from "../reviews/useMyReviews";
 
 const starText = (rating) => "★".repeat(rating) + "☆".repeat(5 - rating);
 
-export default function ProductReviews({ reviews = [], summary, distribution = [], sectionErrors }) {
+export default function ProductReviews({ reviews = [], summary, distribution = [], sectionErrors, onChanged }) {
+  const history = useMyReviews(reviews.length > 0);
+  const owned = new Map(history.data?.map(review => [review.id, review]));
   const score = summary?.score ?? "Chưa có đánh giá";
   const count = summary?.count ?? "0";
-  const purchased = summary?.purchased ?? "0";
-  const withPhotos = summary?.withPhotos ?? "—";
   const numericScore = Number.parseFloat(score);
   const hasScore = Number.isFinite(numericScore);
 
@@ -57,6 +59,7 @@ export default function ProductReviews({ reviews = [], summary, distribution = [
                 </div>
                 <span className="product-reviews__stars" aria-label={`${review.rating} sao`}>{starText(review.rating)}</span>
               </div>
+              {owned.has(review.id) && <strong>Đánh giá của bạn</strong>}
               <h3>{review.title}</h3>
               <p>{review.text}</p>
               {review.photos?.length > 0 && (
@@ -66,6 +69,7 @@ export default function ProductReviews({ reviews = [], summary, distribution = [
                   ))}
                 </div>
               )}
+              {owned.has(review.id) && <ReviewActions review={owned.get(review.id)} onSaved={onChanged} />}
             </article>
           ))}
         </div>

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { Route, Routes } from 'react-router-dom';
+import { renderWithProviders } from '../mocks/renderWithProviders';
 import { api } from '../../src/api/client';
 import OrdersScreen from '../../src/features/customer/orders/OrdersScreen';
 import OrderConfirmationPage from '../../src/pages/Customer/OrderConfirmationPage';
@@ -9,15 +9,12 @@ import OrderConfirmationPage from '../../src/pages/Customer/OrderConfirmationPag
 afterEach(() => vi.restoreAllMocks());
 
 function show(path) {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/profile/orders" element={<OrdersScreen />} />
-          <Route path="/orders/:orderId" element={<OrderConfirmationPage detail />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithProviders(
+    <Routes>
+      <Route path="/profile/orders" element={<OrdersScreen />} />
+      <Route path="/orders/:orderId" element={<OrderConfirmationPage detail />} />
+    </Routes>,
+    { initialEntries: [path] },
   );
 }
 

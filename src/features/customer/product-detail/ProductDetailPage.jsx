@@ -63,7 +63,7 @@ export default function ProductDetailPage() {
         </div>
         <ProductHighlights highlights={data.highlights} />
         <ProductSpecifications specifications={data.specifications} />
-        <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} />
+        <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>
     </div>
