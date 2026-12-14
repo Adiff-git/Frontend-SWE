@@ -47,7 +47,11 @@ export default function ProductDetailPage() {
     <div className="storefront product-detail" data-node-id="299:1383">
       <div className="product-detail__container">
         <div className="product-detail__breadcrumb" data-node-id="299:1408">
-          <div aria-label="Đường dẫn">Trang chủ <span>›</span> Điện thoại <span>›</span> Apple iPhone <span>›</span> <strong>{data.product.name}</strong></div>
+          <div aria-label="Đường dẫn">
+              Trang chủ <span>›</span> {data.categoryName ?? "Sản phẩm"}
+              {data.brandName && <> <span>›</span> {data.brandName}</>}
+              <span>›</span> <strong>{data.product.name}</strong>
+          </div>
           <div className="product-detail__availability"><span>● Kho máy Flagship sẵn hàng</span><span> / </span> Chính Hãng VN/A (Apple Store Authorized)</div>
         </div>
         <ProductHero product={data.product} inStock={data.inStock} />
