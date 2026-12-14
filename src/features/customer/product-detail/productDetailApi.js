@@ -109,15 +109,22 @@ function formatReviewTime(createdAt) {
   return new Date(timestamp).toLocaleDateString('vi-VN');
 }
 
+const SPEC_LABELS = { physical_ram: 'RAM' };
+
+function toSpecLabel(key) {
+  return SPEC_LABELS[key] ?? key.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
 function stringifySpecValue(value) {
   if (value === null || value === undefined) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  try {
-    return JSON.stringify(value) ?? '';
-  } catch {
-    return String(value);
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+  if (typeof value === 'object') {
+    if (value.raw != null) return String(value.raw);
+    const amount = value.amount ?? value.value;
+    if (amount != null) return value.unit ? `${amount} ${value.unit}` : String(amount);
+    return JSON.stringify(value);
   }
+  return String(value);
 }
 
 export function toProductHeroView(product) {
@@ -171,13 +178,13 @@ export function toHighlightsView() {
 }
 
 export function toSpecificationsView(product) {
-  const variants = asArray(product?.variants);
-  const specifications = asObject(variants[0]?.technicalSpecifications);
-  const items = Object.entries(specifications).map(([label, value]) => [label, stringifySpecValue(value)]);
+  const variant = asArray(product?.variants)[0];
+  const values = asObject(variant?.technicalSpecifications?.values);
+  const items = Object.entries(values)
+    .map(([key, value]) => [toSpecLabel(key), stringifySpecValue(value)])
+    .filter(([, text]) => text !== '');
 
-  if (!items.length) return [];
-
-  return [{ title: 'Thông số kỹ thuật', icon: 'chip', items }];
+  return items.length ? [{ title: 'Thông số kỹ thuật', icon: 'chip', items }] : [];
 }
 
 export function toReviewsView(reviewPage, ratingSummary) {
