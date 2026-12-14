@@ -44,8 +44,8 @@ export function normalizePendingAction(item) {
   };
 }
 
-const QUICK_REPLY_LINE_RE =
-  /^(?:[-*]\s*)?(?:\*\*)?(?:gợi ý chọn nhanh|lựa chọn nhanh)(?:\*\*)?\s*:\s*(.+)$|^\[\[?\s*QUICK_REPLIES\s*:\s*(.+?)\s*\]?\]$/i;
+const QUICK_REPLY_SUFFIX_RE =
+  /(?:^|(?<=[.?!…])\s+)(?:[-*]\s*)?(?:\*\*)?(?:gợi ý chọn nhanh|lựa chọn nhanh)(?:\*\*)?\s*:\s*(.+)$|(?:^|\s+)\[\[?\s*QUICK_REPLIES\s*:\s*(.+?)\s*\]?\]$/i;
 
 function parseQuickReplyItems(items) {
   const options = [];
@@ -74,14 +74,19 @@ export function extractQuickRepliesFromAnswer(rawAnswer) {
   while (lastIdx >= 0 && !lines[lastIdx].trim()) lastIdx -= 1;
   if (lastIdx < 0) return { answer: rawAnswer, quickReplies: [] };
 
-  const match = lines[lastIdx].trim().match(QUICK_REPLY_LINE_RE);
-  if (!match) return { answer: rawAnswer, quickReplies: [] };
+  const lastLine = lines[lastIdx].trimEnd();
+  const match = lastLine.match(QUICK_REPLY_SUFFIX_RE);
+  if (!match || match.index === undefined) return { answer: rawAnswer, quickReplies: [] };
 
   const payload = match[1] || match[2] || '';
   const quickReplies = parseQuickReplyItems(payload.split('|'));
   if (quickReplies.length === 0) return { answer: rawAnswer, quickReplies: [] };
 
-  const stripped = lines.slice(0, lastIdx).join('\n').trimEnd();
+  const prefixOnLastLine = lastLine.slice(0, match.index).trimEnd();
+  const keptLines = prefixOnLastLine
+    ? [...lines.slice(0, lastIdx), prefixOnLastLine]
+    : lines.slice(0, lastIdx);
+  const stripped = keptLines.join('\n').trimEnd();
   return {
     answer: stripped || rawAnswer,
     quickReplies,

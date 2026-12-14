@@ -311,6 +311,14 @@ describe('ChatWidget', () => {
       'Thêm mẫu 1 vào giỏ',
     ]);
 
+    const inlineNormalized = assistantApi.normalizeAssistantResponse({
+      answer:
+        'Bạn cần hỗ trợ thêm gì không? Gợi ý chọn nhanh: Tìm sạc khác | Xem voucher',
+      catalogVerified: true,
+    });
+    expect(inlineNormalized.answer).toBe('Bạn cần hỗ trợ thêm gì không?');
+    expect(inlineNormalized.quickReplies).toEqual(['Tìm sạc khác', 'Xem voucher']);
+
     const sendSpy = vi
       .spyOn(assistantApi, 'sendAssistantMessage')
       .mockResolvedValueOnce({
