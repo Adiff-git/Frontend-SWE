@@ -1,3 +1,4 @@
+import QuantityStepper from '../../../components/QuantityStepper.jsx';
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -5,6 +6,8 @@ import { IconCamera, IconShieldCheck, IconShoppingBag, IconShoppingCart } from "
 import useAuth from "../../../hooks/useAuth";
 import useCart from "../cart/useCart.js";
 import { buildAddIntent, readAddIntent } from "../cart/cartIntent.js";
+import { MAX_CART_QUANTITY } from "../cart/cartValidation.js";
+import { cartQueryKey } from "../cart/cartQueries.js";
 import { mapApiError } from "../cart/cartReasons.js";
 import "./ProductHero.css";
 
@@ -22,7 +25,7 @@ export default function ProductHero({ product, inStock = true }) {
   const restoredIndex = intent?.variantId ? options.findIndex((entry) => entry.variantId === intent.variantId) : -1;
   const restoredTarget = restoredIndex >= 0 ? options[restoredIndex] : null;
   const restoredQuantity = restoredTarget
-    ? Math.min(Math.max(intent?.quantity || 1, 1), Math.min(restoredTarget.inventory || 999, 999))
+    ? Math.min(Math.max(intent?.quantity || 1, 1), Math.min(restoredTarget.inventory || MAX_CART_QUANTITY, MAX_CART_QUANTITY))
     : 1;
   const [selected, setSelected] = useState(restoredIndex >= 0 ? restoredIndex : 0);
   const [quantity, setQuantity] = useState(restoredQuantity);
@@ -50,7 +53,7 @@ export default function ProductHero({ product, inStock = true }) {
       setLocalBusy(true);
       try {
         await addItem({ productVariantId: option.variantId, quantity: displayedQuantity });
-        if (user?.id) await queryClient.invalidateQueries({ queryKey: ["cart", user.id, generation] });
+        if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
         if (active) setLocalMessage("Đã thêm sản phẩm vào giỏ hàng.");
         navigate(location.pathname, { replace: true, state: null });
       } catch (error) {
@@ -87,7 +90,7 @@ export default function ProductHero({ product, inStock = true }) {
     setLocalBusy(true);
     try {
       await addItem({ productVariantId: option.variantId, quantity: displayedQuantity });
-      if (user?.id) await queryClient.invalidateQueries({ queryKey: ["cart", user.id, generation] });
+      if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
       setLocalMessage("Đã thêm sản phẩm vào giỏ hàng.");
     } catch (error) {
       setLocalMessage(mapApiError(error));
@@ -116,7 +119,16 @@ export default function ProductHero({ product, inStock = true }) {
         <div className="product-hero__storage" role="group" aria-label="Dung lượng bộ nhớ">{options.map((item, index) => <button type="button" key={`${item.variantId || item.storage}-${index}`} className={selectedIndex === index ? "product-hero__storage-option is-selected" : "product-hero__storage-option"} aria-pressed={selectedIndex === index} onClick={() => { setSelected(index); setLocalMessage(""); }}><strong>{item.storage}</strong><span>{money(item.price)}</span></button>)}</div>
         <div className="product-hero__stock">{canPurchase ? `✓  Còn ${option.inventory} máy · Có thể đặt hàng` : "Hết hàng"}</div>
         <div className="product-hero__option-label"><span>Số lượng:</span><span>Tối đa {maxQuantity} chiếc</span></div>
-        <div className="product-hero__stepper"><button type="button" aria-label="Giảm số lượng" disabled={!canPurchase || displayedQuantity === 1} onClick={() => setQuantity(displayedQuantity - 1)}>−</button><output aria-live="polite">{displayedQuantity}</output><button type="button" aria-label="Tăng số lượng" disabled={!canPurchase || displayedQuantity >= maxQuantity} onClick={() => setQuantity(displayedQuantity + 1)}>+</button></div>
+        <QuantityStepper
+          className="product-hero__stepper"
+          value={displayedQuantity}
+          onChange={setQuantity}
+          decrementDisabled={!canPurchase || displayedQuantity === 1}
+          incrementDisabled={!canPurchase || displayedQuantity >= maxQuantity}
+          decrementLabel="Giảm số lượng"
+          incrementLabel="Tăng số lượng"
+          ariaLive="polite"
+        />
         <div className="product-hero__actions"><button type="button" className="product-hero__buy" disabled={!canPurchase} onClick={() => setLocalMessage("Đây là bản xem trước, chưa hỗ trợ đặt hàng.")}><IconShoppingBag size={18} /> MUA NGAY</button><button type="button" className="product-hero__cart" disabled={!canPurchase || localBusy || cartBusy} onClick={handleAddToCart}><IconShoppingCart size={18} /> Thêm vào giỏ hàng</button></div>
         {message && <p className="product-hero__message" role="status">{message}</p>}
       </div>

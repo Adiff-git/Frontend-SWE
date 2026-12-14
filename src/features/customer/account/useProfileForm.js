@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import useAutoDismiss from '../../../hooks/useAutoDismiss.js';
 import useAuth from '../../../hooks/useAuth';
 import { buildProfilePayload, isProfileDirty, validateProfile } from './profileValidation';
 
@@ -48,30 +49,11 @@ export default function useProfileForm() {
   }
 
   // Auto-dismiss success message after 4s or on user interaction elsewhere
-  useEffect(() => {
-    if (!statusMessage || statusMessage.type !== 'success') return;
-
-    const timer = setTimeout(() => {
-      setStatusMessage(null);
-    }, 4000);
-
-    function handleInteraction(e) {
-      if (e.target.closest?.('.profile-screen__alert')) return;
-      setStatusMessage(null);
-    }
-
-    const interactionTimeout = setTimeout(() => {
-      document.addEventListener('pointerdown', handleInteraction);
-      document.addEventListener('keydown', handleInteraction);
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(interactionTimeout);
-      document.removeEventListener('pointerdown', handleInteraction);
-      document.removeEventListener('keydown', handleInteraction);
-    };
-  }, [statusMessage]);
+  useAutoDismiss({
+    notice: statusMessage?.type === 'success' ? statusMessage : null,
+    onDismiss: () => setStatusMessage(null),
+    ignoreSelector: '.profile-screen__alert',
+  });
 
   const handleChange = useCallback((field, value) => {
     setDraft((prev) => ({ ...prev, [field]: value }));

@@ -1,5 +1,7 @@
+export const MAX_CART_QUANTITY = 999;
+
 export function isValidQuantity(value) {
-  return Number.isInteger(value) && value >= 1 && value <= 999;
+  return Number.isInteger(value) && value >= 1 && value <= MAX_CART_QUANTITY;
 }
 
 export function normalizeQuantity(value) {

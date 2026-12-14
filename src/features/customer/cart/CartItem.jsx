@@ -1,6 +1,8 @@
+import QuantityStepper from '../../../components/QuantityStepper.jsx';
 import { IconCheck, IconTrash } from '@tabler/icons-react';
 import VariantPicker from './VariantPicker.jsx';
 import { useState } from 'react';
+import { MAX_CART_QUANTITY } from './cartValidation.js';
 import './CartItem.css';
 
 export default function CartItem({
@@ -14,7 +16,7 @@ export default function CartItem({
   onRemove,
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const incrementDisabled = busy || item.quantity >= 999
+  const incrementDisabled = busy || item.quantity >= MAX_CART_QUANTITY
     || Boolean(item.availability && item.quantity >= item.availability.availableQuantity && !item.purchasable);
 
   function openPicker() {
@@ -54,25 +56,15 @@ export default function CartItem({
             <strong>{item.unitPriceDisplay}</strong>
             <span>Thành tiền: {item.subtotalDisplay}</span>
           </div>
-          <div className="cart-item__quantity">
-            <button
-              type="button"
-              aria-label={`Giảm số lượng ${item.name}`}
-              disabled={busy || item.quantity <= 1}
-              onClick={() => onQuantityChange?.(item.id, item.quantity - 1)}
-            >
-              −
-            </button>
-            <output>{item.quantity}</output>
-            <button
-              type="button"
-              aria-label={`Tăng số lượng ${item.name}`}
-              disabled={incrementDisabled}
-              onClick={() => onQuantityChange?.(item.id, item.quantity + 1)}
-            >
-              +
-            </button>
-          </div>
+          <QuantityStepper
+            className="cart-item__quantity"
+            value={item.quantity}
+            onChange={(quantity) => onQuantityChange?.(item.id, quantity)}
+            decrementDisabled={busy || item.quantity <= 1}
+            incrementDisabled={incrementDisabled}
+            decrementLabel={`Giảm số lượng ${item.name}`}
+            incrementLabel={`Tăng số lượng ${item.name}`}
+          />
           <button
             className="cart-item__remove"
             type="button"

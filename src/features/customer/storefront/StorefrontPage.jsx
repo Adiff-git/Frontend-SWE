@@ -1,9 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
-import useAuth from "../../../hooks/useAuth";
-import { addCartItem } from "../cart/cartApi";
-import { mapApiError } from "../cart/cartReasons";
+import useAddToCart from "../cart/useAddToCart.js";
 import useStorefront from "./useStorefront";
 import BrandPartners from "./BrandPartners";
 import CategorySection from "./CategorySection";
@@ -16,17 +12,10 @@ import "./StorefrontPage.css";
 
 export default function StorefrontPage() {
   const { data, loading, error } = useStorefront();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const queryClient = useQueryClient();
-  const { isAuthenticated, user, generation } = useAuth();
-
+  const { addToCart, addedProducts, addingProductId, message: cartMessage } = useAddToCart();
   const [activeBrand, setActiveBrand] = useState("Tất cả");
   const [activeCategory, setActiveCategory] = useState("");
   const [search, setSearch] = useState("");
-  const [addedProducts, setAddedProducts] = useState([]);
-  const [addingProductId, setAddingProductId] = useState(null);
-  const [cartMessage, setCartMessage] = useState("");
 
   const visibleProducts = useMemo(() => {
     const products = data?.products ?? [];
@@ -38,32 +27,6 @@ export default function StorefrontPage() {
       return matchesBrand && matchesCategory && matchesSearch;
     });
   }, [data, activeBrand, activeCategory, search]);
-
-  async function addToCart(product) {
-    if (!product?.variantId) {
-      setCartMessage("Sản phẩm chưa có biến thể để thêm vào giỏ hàng.");
-      return;
-    }
-
-    if (!isAuthenticated) {
-      navigate("/login", { state: { from: location } });
-      return;
-    }
-
-    setCartMessage("");
-    setAddingProductId(product.id);
-    try {
-      await addCartItem({ productVariantId: product.variantId, quantity: 1 });
-      setAddedProducts((current) => current.includes(product.id) ? current : [...current, product.id]);
-      if (user?.id) {
-        await queryClient.invalidateQueries({ queryKey: ["cart", user.id, generation] });
-      }
-    } catch (requestError) {
-      setCartMessage(mapApiError(requestError));
-    } finally {
-      setAddingProductId(null);
-    }
-  }
 
   function selectPrompt(prompt) {
     setSearch(prompt.includes("iPhone") ? "iPhone" : prompt.includes("iPad") ? "iPad" : "laptop");

@@ -40,6 +40,22 @@ describe('ProductHero add-to-cart', () => {
     vi.mocked(cartApi.addCartItem).mockResolvedValue(makeRawCart());
   });
 
+  it('announces quantity changes and respects the selected variant inventory', async () => {
+    const user = userEvent.setup();
+    const product = toProductHeroView(rawProductWithVariants);
+    product.options[0].inventory = 2;
+    renderWithProviders(<ProductHero product={product} />);
+
+    const minus = screen.getByRole('button', { name: 'Giảm số lượng' });
+    const plus = screen.getByRole('button', { name: 'Tăng số lượng' });
+    expect(minus).toBeDisabled();
+    await user.click(plus);
+    expect(screen.getByText('2', { selector: 'output' })).toHaveAttribute('aria-live', 'polite');
+    expect(plus).toBeDisabled();
+    await user.click(minus);
+    expect(minus).toBeDisabled();
+  });
+
   it('adds the selected authoritative variant for an authenticated shopper', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ProductHero product={toProductHeroView(rawProductWithVariants)} />, {

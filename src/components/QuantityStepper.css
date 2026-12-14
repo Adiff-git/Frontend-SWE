@@ -1,0 +1,13 @@
+.quantity-stepper button,
+.quantity-stepper output {
+  display: grid;
+  place-items: center;
+}
+
+.quantity-stepper button {
+  cursor: pointer;
+}
+
+.quantity-stepper button:disabled {
+  cursor: default;
+}

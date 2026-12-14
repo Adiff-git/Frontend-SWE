@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useAutoDismiss from '../../../hooks/useAutoDismiss.js';
 import { Link, useLocation } from 'react-router-dom';
 import Button from '../../../components/Button';
 import FormField from '../../../components/FormField';
@@ -27,28 +28,13 @@ function AuthForm({ signup, destination }) {
     } catch {
       // ignore
     }
-
-    const timer = setTimeout(() => {
-      setFlashMessage(null);
-    }, 4000);
-
-    function handleInteraction(e) {
-      if (e.target.closest?.('.auth-form__notice--logged-out')) return;
-      setFlashMessage(null);
-    }
-
-    const interactionTimeout = setTimeout(() => {
-      document.addEventListener('pointerdown', handleInteraction);
-      document.addEventListener('keydown', handleInteraction);
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(interactionTimeout);
-      document.removeEventListener('pointerdown', handleInteraction);
-      document.removeEventListener('keydown', handleInteraction);
-    };
   }, [flashMessage]);
+
+  useAutoDismiss({
+    notice: flashMessage,
+    onDismiss: () => setFlashMessage(null),
+    ignoreSelector: '.auth-form__notice--logged-out',
+  });
 
   useEffect(() => {
     if (form.authenticated) successHeading.current?.focus();

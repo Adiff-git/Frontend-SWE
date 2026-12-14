@@ -1,3 +1,5 @@
+import { toProductCardBase } from "../products/productMappers.js";
+import { listProducts } from "../../../api/products.js";
 import { api } from "../../../api/client";
 import { initialCategoryFilters } from "./categoryDefault";
 
@@ -10,13 +12,8 @@ export const SCREEN_RANGES = {
 };
 
 const toProductCard = (p) => ({
-  id: p.id,
-  name: p.name,
-  image: p.primaryImageUrl,
+  ...toProductCardBase(p),
   price: p.displayPrice ? Number(p.displayPrice.amount) : null,
-  inStock: p.availability?.status === "IN_STOCK",
-  status: p.availability?.status === "IN_STOCK" ? "Sẵn hàng" : "Hết hàng",
-  variantId: p.representativeVariantId,
   // brand and specs are not in the listing API (TODO)
 });
 
@@ -40,21 +37,17 @@ export function getCategories() {
 
 export async function getCategoryProducts({ categoryId, filters, sort, page }) {
   const { minPrice, maxPrice } = initialCategoryFilters;
-  const data = await api.get(
-    "/api/products",
-    {
-      categoryId,
-      // The API rejects an empty brandId, so leave it out when nothing is picked
-      brandId: filters.brands.length ? filters.brands : undefined,
-      // The API only accepts specFilters together with a categoryId
-      specFilters: categoryId ? buildSpecFilters(filters) : undefined,
-      minPrice: filters.minPrice > minPrice ? String(filters.minPrice) : undefined,
-      maxPrice: filters.maxPrice < maxPrice ? String(filters.maxPrice) : undefined,
-      sort: SORT_MAP[sort],
-      page: page - 1,
-      size: PAGE_SIZE,
-    },
-    { auth: false },
-  );
+  const data = await listProducts({
+    categoryId,
+    // The API rejects an empty brandId, so leave it out when nothing is picked
+    brandId: filters.brands.length ? filters.brands : undefined,
+    // The API only accepts specFilters together with a categoryId
+    specFilters: categoryId ? buildSpecFilters(filters) : undefined,
+    minPrice: filters.minPrice > minPrice ? String(filters.minPrice) : undefined,
+    maxPrice: filters.maxPrice < maxPrice ? String(filters.maxPrice) : undefined,
+    sort: SORT_MAP[sort],
+    page: page - 1,
+    size: PAGE_SIZE,
+  });
   return { items: data.items.map(toProductCard), total: data.totalItems };
 }

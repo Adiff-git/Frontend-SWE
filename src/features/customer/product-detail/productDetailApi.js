@@ -1,4 +1,5 @@
 import { api } from '../../../api/client.js';
+import { getProductDetail } from '../../../api/products.js';
 import { filterVariantsForProduct } from '../cart/cartMappers.js';
 import { highlights as mockHighlights, product as mockProduct } from '../../../mocks/product-detail.js';
 
@@ -249,10 +250,6 @@ function publicRequestOptions(options) {
   return { auth: false, signal: options?.signal };
 }
 
-export function getProductDetail(id, options = {}) {
-  return api.get(`/api/products/${encodeURIComponent(id)}`, undefined, publicRequestOptions(options));
-}
-
 export function getProductVariants(id, options = {}) {
   return getProductDetail(id, options).then((product) => {
     const variants = filterVariantsForProduct(product?.variants, product?.id);
@@ -306,4 +303,12 @@ export async function getProductDetailData(id, options = {}) {
       similar: similarResult.status === 'rejected',
     },
   };
+}
+
+export function createProductShareLink(productId) {
+  return api.post(
+    `/api/products/${encodeURIComponent(productId)}/share-link`,
+    undefined, // the endpoint rejects a request body
+    { auth: false }, // public, so an expired token can't cause a 401
+  );
 }

@@ -1,0 +1,5 @@
+.comparison-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--color-text-secondary); font-size: 13px; line-height: 18px; }
+.comparison-breadcrumb__home { display: inline-flex; align-items: center; gap: 8px; }
+.comparison-breadcrumb__home img { width: 14px; height: 14px; }
+.comparison-breadcrumb__separator { color: var(--color-text-muted); }
+.comparison-breadcrumb__current { color: var(--color-text); font-size: 14px; font-weight: 600; }

@@ -1,15 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import useAuth from '../../../hooks/useAuth';
-import { getCart } from './cartApi';
+import { cartQueryOptions } from './cartQueries.js';
 
 export function useCartCount() {
   const { user, generation, isAuthenticated } = useAuth();
   const query = useQuery({
-    queryKey: ['cart', user?.id, generation],
-    queryFn: ({ signal }) => getCart({ signal }),
-    enabled: isAuthenticated && Boolean(user?.id),
-    staleTime: 0,
-    retry: false,
+    ...cartQueryOptions({ userId: user?.id, generation, isAuthenticated }),
     select: (data) => data?.totalItemCount ?? 0,
   });
 
