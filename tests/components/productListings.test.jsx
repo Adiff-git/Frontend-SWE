@@ -46,6 +46,32 @@ it('restores search from the URL and keeps it through category and breadcrumb na
   await screen.findByText(`Không tìm thấy sản phẩm phù hợp với “${q}”.`);
 });
 
+it('starts unrestricted and clears RAM and price bounds from both controls and requests', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async (path) =>
+    path === '/api/categories' ? [] : { items: [], totalItems: 0 });
+  const latest = () => get.mock.calls.filter(([path]) => path === '/api/products').at(-1)[1];
+  const defaults = { minPrice: undefined, maxPrice: undefined, specFilters: undefined };
+  render(<MemoryRouter initialEntries={['/products?categoryId=tech']}><CategoryPage /></MemoryRouter>);
+  await screen.findByText('0 áp dụng');
+  expect(latest()).toMatchObject(defaults);
+  const min = screen.getByLabelText('Giá thấp nhất');
+  const max = screen.getByLabelText('Giá cao nhất');
+  const ram = screen.getByRole('button', { name: '16GB' });
+  fireEvent.click(ram);
+  fireEvent.change(min, { target: { value: '5000000' } });
+  fireEvent.change(max, { target: { value: '10000000' } });
+  fireEvent.click(screen.getByText('Áp dụng bộ lọc'));
+  expect(latest()).toMatchObject({ minPrice: '5000000', maxPrice: '10000000', specFilters: expect.stringContaining('physical_ram') });
+  expect(screen.getByText('2 áp dụng')).toBeTruthy();
+  fireEvent.click(screen.getByText('Xoá tất cả'));
+  await screen.findByText(/Không tìm thấy sản phẩm phù hợp\. Hãy/);
+  expect(latest()).toMatchObject(defaults);
+  expect(ram.getAttribute('aria-pressed')).toBe('false');
+  expect(min.value).toBe('0');
+  expect(max.value).toBe('100000000');
+  expect(screen.getByText('0 áp dụng')).toBeTruthy();
+});
+
 it('explains search limits when the server rejects the query', async () => {
   vi.spyOn(api, 'get').mockImplementation(async (path) => {
     if (path === '/api/categories') return [];
