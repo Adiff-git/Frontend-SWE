@@ -53,8 +53,8 @@ export default function CheckoutPage() {
       <div className="checkout-page__layout" data-node-id="299:1936">
         <div className="checkout-page__form">
           <CheckoutDelivery
-              address={selectedAddress}
               addresses={checkout.addresses}
+              addressId={checkout.addressId}
               onSelectAddress={checkout.setAddressId}
               onAddAddress={() => setAddressDialogOpen(true)}
           />
