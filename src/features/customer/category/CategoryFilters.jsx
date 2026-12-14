@@ -8,10 +8,21 @@ import "./CategoryFilters.css";
 
 // The API has no "filter options" endpoint, so these are fixed here
 const RAM_OPTIONS = [8, 16, 32];
-const SCREEN_OPTIONS = Object.keys(SCREEN_RANGES);
+
+function getFamily(categories, categoryId) {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  let category = byId.get(categoryId);
+  while (category) {
+    const name = category.name.trim().toLowerCase();
+    if (name === "laptop" || name === "tablet") return name;
+    byId.delete(category.id);
+    category = byId.get(category.parentCategoryId);
+  }
+}
 
 export default function CategoryFilters({ categories, categoryId, onCategoryChange, count, filters, onChange, onApply }) {
   const nameById = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+  const family = getFamily(categories, categoryId);
   const labelOf = (c) => (c.parentCategoryId ? `${nameById[c.parentCategoryId]} › ${c.name}` : c.name);
   const sorted = [...categories].sort((a, b) => labelOf(a).localeCompare(labelOf(b), "vi"));
 
@@ -37,11 +48,11 @@ export default function CategoryFilters({ categories, categoryId, onCategoryChan
         selected={filters.brands}
         onChange={onChange}
       />
-      {categoryId && (
-        <>
+      {family === "laptop" && (
           <FilterToggleGroup title="RAM tối thiểu" filterKey="minRam" items={RAM_OPTIONS.map((value) => `${value}GB`)} selected={[`${filters.minRam}GB`]} onChange={(key, value) => onChange(key, Number.parseInt(value, 10))} layout="ram" values={RAM_OPTIONS} selectedValue={filters.minRam} />
-          <FilterToggleGroup title="Màn hình" filterKey="screens" items={SCREEN_OPTIONS} selected={filters.screens} onChange={onChange} layout="screens" icon={<IconDeviceLaptop size={18} />} />
-        </>
+      )}
+      {family && (
+        <FilterToggleGroup title="Màn hình" filterKey="screens" items={Object.keys(SCREEN_RANGES[family])} selected={filters.screens} onChange={onChange} layout="screens" icon={<IconDeviceLaptop size={18} />} />
       )}
       <button className="category-filter-panel__apply" onClick={onApply}><IconArrowDown size={16} />Áp dụng bộ lọc</button>
     </aside>

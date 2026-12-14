@@ -48,7 +48,7 @@ it('restores search from the URL and keeps it through category and breadcrumb na
 
 it('starts unrestricted and clears RAM and price bounds from both controls and requests', async () => {
   const get = vi.spyOn(api, 'get').mockImplementation(async (path) =>
-    path === '/api/categories' ? [] : { items: [], totalItems: 0 });
+    path === '/api/categories' ? [{ id: 'tech', name: 'Laptop' }] : { items: [], totalItems: 0 });
   const latest = () => get.mock.calls.filter(([path]) => path === '/api/products').at(-1)[1];
   const defaults = { minPrice: undefined, maxPrice: undefined, specFilters: undefined };
   render(<MemoryRouter initialEntries={['/products?categoryId=tech']}><CategoryPage /></MemoryRouter>);
@@ -56,7 +56,7 @@ it('starts unrestricted and clears RAM and price bounds from both controls and r
   expect(latest()).toMatchObject(defaults);
   const min = screen.getByLabelText('Giá thấp nhất');
   const max = screen.getByLabelText('Giá cao nhất');
-  const ram = screen.getByRole('button', { name: '16GB' });
+  const ram = await screen.findByRole('button', { name: '16GB' });
   fireEvent.click(ram);
   fireEvent.change(min, { target: { value: '5000000' } });
   fireEvent.change(max, { target: { value: '10000000' } });
@@ -94,6 +94,44 @@ it('applies multiple brand IDs, removes one by name and clears the remaining sel
   await screen.findByText(/Không tìm thấy sản phẩm phù hợp với/);
   expect(dell.checked).toBe(false);
   expect(latest().brandId).toBeUndefined();
+});
+
+it('keeps screen filters through name sorting and resets them when switching categories', async () => {
+  const categories = [
+    { id: 'l', name: 'Laptop' },
+    { id: 'gaming', name: 'Gaming', parentCategoryId: 'l' },
+    { id: 't', name: 'Tablet' },
+    { id: 'p', name: 'Smartphone' },
+  ];
+  const get = vi.spyOn(api, 'get').mockImplementation(async (path) =>
+    path === '/api/categories' ? categories : { items: [], totalItems: 0 });
+  const latest = () => get.mock.calls.filter(([path]) => path === '/api/products').at(-1)[1];
+  render(<MemoryRouter initialEntries={['/products?categoryId=gaming']}><CategoryPage /></MemoryRouter>);
+  fireEvent.click(await screen.findByText('13–15 inch'));
+  fireEvent.click(screen.getByText('Trên 15 inch'));
+  fireEvent.click(screen.getByText('Áp dụng bộ lọc'));
+  const sort = screen.getByLabelText('Sắp xếp sản phẩm');
+  for (const value of ['name-asc', 'name-desc']) {
+    fireEvent.change(sort, { target: { value } });
+    expect(latest()).toMatchObject({ categoryId: 'gaming', sort: value, page: 0 });
+    expect(JSON.parse(latest().specFilters)).toEqual([{
+      key: 'display_diagonal',
+      alternatives: [
+        { op: 'between', min: 13, max: 15, unit: 'inch' },
+        { op: 'gt', value: 15, unit: 'inch' },
+      ],
+    }]);
+  }
+  fireEvent.change(screen.getByLabelText(/Danh mục/), { target: { value: 't' } });
+  fireEvent.click(await screen.findByText('Dưới 9 inch'));
+  expect(latest().specFilters).toBeUndefined();
+  expect(screen.queryByText('RAM tối thiểu')).toBeNull();
+  fireEvent.click(screen.getByText('Áp dụng bộ lọc'));
+  expect(JSON.parse(latest().specFilters)[0].alternatives).toEqual([{ op: 'lt', value: 9, unit: 'inch' }]);
+  fireEvent.change(screen.getByLabelText(/Danh mục/), { target: { value: 'p' } });
+  await screen.findByRole('option', { name: 'Smartphone' });
+  expect(screen.queryByText('Màn hình')).toBeNull();
+  expect(latest().specFilters).toBeUndefined();
 });
 
 it('explains search limits when the server rejects the query', async () => {
