@@ -7,6 +7,7 @@ import GuestRoute from './components/GuestRoute';
 import AdminBoundary from './components/AdminBoundary';
 import LogoutConfirmationProvider from './features/customer/account/LogoutConfirmationProvider';
 import AccountLayout from './features/customer/account/AccountLayout';
+import RecentlyViewed from './features/customer/recently-viewed/RecentlyViewed';
 import HomePage from './pages/Customer/HomePage';
 import ProductListingPage from './pages/Customer/ProductListingPage';
 import ProductPage from './pages/Customer/ProductPage';
@@ -64,6 +65,7 @@ function App({ googleCallback }) {
               <Route path="/profile" element={<Navigate to="/profile/info" replace />} />
               <Route path="/profile/info" element={<ProfileInfoPage />} />
               <Route path="/profile/orders" element={<OrdersPage />} />
+              <Route path="/profile/recently-viewed" element={<RecentlyViewed />} />
               <Route path="/profile/reviews" element={<MyReviewsScreen />} />
               <Route path="/profile/addresses" element={<AddressesPage />} />
             </Route>

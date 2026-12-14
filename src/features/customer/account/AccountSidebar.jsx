@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconStar } from '@tabler/icons-react';
+import { IconHistory, IconStar } from '@tabler/icons-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import useAuth from '../../../hooks/useAuth';
 import useLogoutConfirmation from './useLogoutConfirmation';
@@ -71,6 +71,13 @@ export default function AccountSidebar() {
           {location.pathname === '/profile/orders' && (
             <span className="account-sidebar__dot" aria-hidden="true" />
           )}
+        </NavLink>
+
+        <NavLink to="/profile/recently-viewed" className={({ isActive }) =>
+          `account-sidebar__link ${isActive ? 'account-sidebar__link--active' : ''}`}>
+          <IconHistory className="account-sidebar__icon" size={20} aria-hidden="true" />
+          <span className="account-sidebar__label">Sản phẩm đã xem</span>
+          {location.pathname === '/profile/recently-viewed' && <span className="account-sidebar__dot" aria-hidden="true" />}
         </NavLink>
 
         <NavLink to="/profile/reviews" className={({ isActive }) =>

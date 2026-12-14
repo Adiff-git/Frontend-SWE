@@ -8,6 +8,7 @@ import search from '../assets/auth/search.svg';
 import bag from '../assets/auth/bag.svg';
 import userIcon from '../assets/auth/user.svg';
 import './Header.css';
+import HistoryMenu from '../features/customer/recently-viewed/HistoryMenu';
 
 export default function Header({ cartCount = 0 }) {
   const navigate = useNavigate();
@@ -92,6 +93,7 @@ export default function Header({ cartCount = 0 }) {
           name="q" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" type="search" />
       </form>
 
+      <HistoryMenu key={location.key} authenticated={status === 'authenticated'} />
       <Link
         className="header__cart"
         to="/cart"

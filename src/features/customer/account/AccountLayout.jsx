@@ -8,6 +8,7 @@ const BREADCRUMB_MAP = {
   '/profile': 'Hồ sơ của tôi',
   '/profile/info': 'Hồ sơ của tôi',
   '/profile/orders': 'Đơn hàng của tôi',
+  '/profile/recently-viewed': 'Sản phẩm đã xem',
   '/profile/reviews': 'Đánh giá của tôi',
   '/profile/addresses': 'Sổ địa chỉ nhận hàng',
 };

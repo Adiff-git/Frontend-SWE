@@ -8,10 +8,12 @@ import ProductSpecifications from "./ProductSpecifications.jsx";
 import ProductReviews from "./ProductReviews.jsx";
 import SimilarProducts from "./SimilarProducts.jsx";
 import ShareProduct from "./ShareProduct.jsx";
+import useTrackProductView from "../recently-viewed/useTrackProductView";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
   const { data, loading, notFound, error, sectionErrors, retry } = useProductDetail(id);
+  useTrackProductView(data && !loading && !error && !notFound ? id : null);
 
   if (loading) {
     return <div className="storefront product-detail" data-node-id="299:1383">

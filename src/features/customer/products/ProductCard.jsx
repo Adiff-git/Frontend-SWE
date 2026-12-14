@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import "./ProductCard.css";
 
-export default function ProductCard({ added, adding = false, onAddToCart, product }) {
+export default function ProductCard({ added, adding = false, onAddToCart, product, readOnly = false }) {
   const productId = product?.id;
   const detailPath = productId ? `/products/${productId}` : null;
   const canAdd = Boolean(product?.variantId) && product?.inStock !== false;
@@ -45,7 +45,7 @@ export default function ProductCard({ added, adding = false, onAddToCart, produc
   return (
     <article className="product-card">
       {detailPath ? <Link className="product-card__link" to={detailPath}>{content}</Link> : <div className="product-card__link">{content}</div>}
-      <button
+      {!readOnly && <button
         className="product-card__buy"
         type="button"
         onClick={handleAddToCart}
@@ -53,7 +53,7 @@ export default function ProductCard({ added, adding = false, onAddToCart, produc
         aria-disabled={!canAdd || adding}
       >
         {adding ? "Đang thêm..." : added ? "Đã thêm vào giỏ" : !canAdd ? "Hết hàng" : "Chọn mua"}
-      </button>
+      </button>}
     </article>
   );
 }
