@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
-import { getStorefront } from "./storefrontApi";
+import { useQuery } from "@tanstack/react-query";
+import useAuth from "../../../hooks/useAuth";
+import { getRecommendations } from "./storefrontApi";
 
 export default function useStorefront() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    getStorefront().then(setData).catch(setError).finally(() => setLoading(false));
-  }, []);
-
-  return { data, loading, error };
+  const { status, user, generation } = useAuth();
+  const personalized = status === "authenticated";
+  return useQuery({
+    queryKey: ["storefront", personalized, user?.id, generation],
+    enabled: status !== "checking",
+    queryFn: ({ signal }) => getRecommendations(personalized, signal),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 }

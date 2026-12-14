@@ -1,3 +1,4 @@
+import { categories, heroSlides, brands, discoveryPrompts } from "../../../mocks/storefront";
 import { useMemo, useState } from "react";
 import useAddToCart from "../cart/useAddToCart.js";
 import useStorefront from "./useStorefront";
@@ -11,9 +12,8 @@ import StorefrontFooter from "./StorefrontFooter";
 import "./StorefrontPage.css";
 
 export default function StorefrontPage() {
-  const { data, loading, error } = useStorefront();
+  const { data, isPending, isError, refetch } = useStorefront();
   const { addToCart, addedProducts, addingProductId, message: cartMessage } = useAddToCart();
-  const [activeBrand, setActiveBrand] = useState("Tất cả");
   const [activeCategory, setActiveCategory] = useState("");
   const [search, setSearch] = useState("");
 
@@ -21,23 +21,20 @@ export default function StorefrontPage() {
     const products = data?.products ?? [];
     const query = search.trim().toLocaleLowerCase("vi");
     return products.filter((product) => {
-      const matchesBrand = activeBrand === "Tất cả" || product.brand === activeBrand;
       const matchesCategory = !activeCategory || product.category === activeCategory;
-      const matchesSearch = !query || `${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase("vi").includes(query);
-      return matchesBrand && matchesCategory && matchesSearch;
+      const matchesSearch = !query || `${product.name} ${product.category}`.toLocaleLowerCase("vi").includes(query);
+      return matchesCategory && matchesSearch;
     });
-  }, [data, activeBrand, activeCategory, search]);
+  }, [data, activeCategory, search]);
 
   function selectPrompt(prompt) {
     setSearch(prompt.includes("iPhone") ? "iPhone" : prompt.includes("iPad") ? "iPad" : "laptop");
-    setActiveBrand("Tất cả");
     setActiveCategory("");
     document.getElementById("featured-products")?.scrollIntoView({ behavior: "smooth" });
   }
 
   function selectCategory(category) {
     setActiveCategory((current) => current === category ? "" : category);
-    setActiveBrand("Tất cả");
     document.getElementById("featured-products")?.scrollIntoView({ behavior: "smooth" });
   }
 
@@ -46,28 +43,27 @@ export default function StorefrontPage() {
     document.getElementById("featured-products")?.scrollIntoView({ behavior: "smooth" });
   }
 
-  if (loading) return <p>Đang tải...</p>;
-  if (error) return <p>Không thể tải dữ liệu. Vui lòng thử lại.</p>;
-
   return (
     <div className="storefront" data-node-id="3:9206">
       <div className="storefront__content">
-        <HeroSection slides={data.heroSlides} products={data.products} onAddToCart={addToCart} />
-        <CategorySection categories={data.categories} activeCategory={activeCategory} onSelectCategory={selectCategory} onShowAll={showAllCategories} />
+        <HeroSection slides={heroSlides} products={data?.products} onAddToCart={addToCart} />
+        <CategorySection categories={categories} activeCategory={activeCategory} onSelectCategory={selectCategory} onShowAll={showAllCategories} />
         {cartMessage && <p className="storefront__cart-message" role="status">{cartMessage}</p>}
         <FeaturedProducts
-          brands={data.brands}
-          activeBrand={activeBrand}
+          loading={isPending}
+          error={isError}
+          onRetry={() => refetch()}
+          personalized={data?.personalized}
+          hasRecommendations={Boolean(data?.products.length)}
           addedProducts={addedProducts}
           addingProductId={addingProductId}
           onAddToCart={addToCart}
-          onBrandChange={(brand) => { setActiveBrand(brand); setActiveCategory(""); }}
           onSearchChange={setSearch}
           products={visibleProducts}
           search={search}
         />
-        <DiscoveryBanner discoveryPrompts={data.discoveryPrompts} onSelectPrompt={selectPrompt} />
-        <BrandPartners brands={data.brands} />
+        <DiscoveryBanner discoveryPrompts={discoveryPrompts} onSelectPrompt={selectPrompt} />
+        <BrandPartners brands={brands} />
         <ServiceCommitments />
       </div>
       <StorefrontFooter />
