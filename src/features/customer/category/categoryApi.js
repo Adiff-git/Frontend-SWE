@@ -35,9 +35,10 @@ export function getCategories() {
   return api.get("/api/categories", {}, { auth: false });
 }
 
-export async function getCategoryProducts({ categoryId, filters, sort, page }) {
+export async function getCategoryProducts({ categoryId, filters, sort, page, q }) {
   const { minPrice, maxPrice } = initialCategoryFilters;
   const data = await listProducts({
+    q: q?.trim() || undefined,
     categoryId,
     // The API rejects an empty brandId, so leave it out when nothing is picked
     brandId: filters.brands.length ? filters.brands : undefined,

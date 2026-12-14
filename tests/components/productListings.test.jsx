@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
+import Header from '../../src/components/Header.jsx';
+import CategoryPage from '../../src/features/customer/category/CategoryPage.jsx';
 import ProductCard from '../../src/features/customer/products/ProductCard.jsx';
 import { toProductCard } from '../../src/features/customer/storefront/storefrontApi.js';
 import { toCandidate } from '../../src/features/customer/comparison/comparisonMapper.js';
@@ -9,17 +11,61 @@ import { getCategoryProducts } from '../../src/features/customer/category/catego
 import { initialCategoryFilters } from '../../src/features/customer/category/categoryDefault.js';
 import { listProductsByCategory } from '../../src/features/customer/comparison/comparisonApi.js';
 
+vi.mock('../../src/hooks/useAuth', () => ({ default: () => ({ status: 'guest' }) }));
+vi.mock('../../src/features/customer/account/useLogoutConfirmation', () => ({ default: () => ({}) }));
+
 afterEach(() => vi.restoreAllMocks());
+
+function SearchListing() {
+  const navigate = useNavigate();
+  return <><Header /><button onClick={() => navigate(-1)}>Back</button><CategoryPage /></>;
+}
+
+it('restores search from the URL and keeps it through category and breadcrumb navigation', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async (path) => path === '/api/categories'
+    ? [{ id: 'tech', name: 'Tech' }, { id: 'phones', name: 'Phones', parentCategoryId: 'tech' }]
+    : { items: [], totalItems: 0 });
+  render(<MemoryRouter initialEntries={['/products?q=iphone']}><SearchListing /></MemoryRouter>);
+  const input = screen.getByRole('searchbox');
+  expect(input.value).toBe('iphone');
+  expect(input.maxLength).toBe(256);
+  const q = 'Điện thoại S24+ & 5G';
+  fireEvent.change(input, { target: { value: ` ${q} ` } });
+  fireEvent.submit(screen.getByRole('search'));
+  await screen.findByText(`Không tìm thấy sản phẩm phù hợp với “${q}”.`);
+  await screen.findByRole('option', { name: 'Tech › Phones' });
+  fireEvent.change(screen.getByLabelText(/Danh mục/), { target: { value: 'phones' } });
+  fireEvent.click(await screen.findByRole('link', { name: 'Tech' }));
+  expect(get).toHaveBeenCalledWith('/api/products', expect.objectContaining({ q, categoryId: 'tech', page: 0 }), expect.anything());
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '   ' } });
+  fireEvent.submit(screen.getByRole('search'));
+  await screen.findByText(/Không tìm thấy sản phẩm phù hợp\. Hãy/);
+  expect(get.mock.calls.filter(([path]) => path === '/api/products').at(-1)[1].q).toBeUndefined();
+  fireEvent.click(screen.getByText('Back'));
+  await screen.findByDisplayValue(q);
+  await screen.findByText(`Không tìm thấy sản phẩm phù hợp với “${q}”.`);
+});
+
+it('explains search limits when the server rejects the query', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (path) => {
+    if (path === '/api/categories') return [];
+    throw Object.assign(new Error('Invalid query'), { status: 400 });
+  });
+  render(<MemoryRouter initialEntries={['/products?q=' + 'word+'.repeat(17)]}><CategoryPage /></MemoryRouter>);
+  expect((await screen.findByRole('alert')).textContent).toContain('256 ký tự và 16 từ');
+});
 
 it('keeps category filters, sorting and zero-based paging on the public listing', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [], totalItems: 31 });
   const result = await getCategoryProducts({
+    q: '  Galaxy S24+  ',
     categoryId: 'phones',
     filters: { ...initialCategoryFilters, brands: ['a'], minPrice: 20000000, minRam: 8 },
     sort: 'price-low',
     page: 2,
   });
   expect(get).toHaveBeenCalledWith('/api/products', {
+    q: 'Galaxy S24+',
     categoryId: 'phones',
     brandId: ['a'],
     minPrice: '20000000',
