@@ -1,5 +1,7 @@
 import { IconArrowDown, IconDeviceLaptop, IconFilter } from "@tabler/icons-react";
 import FilterToggleGroup from "./FilterToggleGroup.jsx";
+import FilterCheckGroup from "./FilterCheckGroup.jsx";
+import { brandOptions } from "./brandOptions";
 import PriceRangeFilter from "./PriceRangeFilter.jsx";
 import { SCREEN_RANGES } from "./categoryApi";
 import "./CategoryFilters.css";
@@ -28,6 +30,13 @@ export default function CategoryFilters({ categories, categoryId, onCategoryChan
         </select>
       </label>
       <PriceRangeFilter filters={filters} onChange={onChange} />
+      <FilterCheckGroup
+        title="Thương hiệu"
+        filterKey="brands"
+        items={brandOptions}
+        selected={filters.brands}
+        onChange={onChange}
+      />
       {categoryId && (
         <>
           <FilterToggleGroup title="RAM tối thiểu" filterKey="minRam" items={RAM_OPTIONS.map((value) => `${value}GB`)} selected={[`${filters.minRam}GB`]} onChange={(key, value) => onChange(key, Number.parseInt(value, 10))} layout="ram" values={RAM_OPTIONS} selectedValue={filters.minRam} />

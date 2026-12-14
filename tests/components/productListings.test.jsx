@@ -72,6 +72,30 @@ it('starts unrestricted and clears RAM and price bounds from both controls and r
   expect(screen.getByText('0 áp dụng')).toBeTruthy();
 });
 
+it('applies multiple brand IDs, removes one by name and clears the remaining selection', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async (path) =>
+    path === '/api/categories' ? [] : { items: [], totalItems: 0 });
+  const latest = () => get.mock.calls.filter(([path]) => path === '/api/products').at(-1)[1];
+  render(<MemoryRouter initialEntries={['/products?q=laptop']}><CategoryPage /></MemoryRouter>);
+  const apple = screen.getByRole('checkbox', { name: 'Apple' });
+  const dell = screen.getByRole('checkbox', { name: 'Dell' });
+  fireEvent.click(apple);
+  fireEvent.click(dell);
+  expect(latest().brandId).toBeUndefined();
+  fireEvent.click(screen.getByText('Áp dụng bộ lọc'));
+  expect(latest()).toMatchObject({
+    q: 'laptop',
+    brandId: ['2672986e-5795-5950-87ad-8dc8391c546e', '323abafb-8706-56f3-8745-3e69eb7ba831'],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Apple' }));
+  expect(apple.checked).toBe(false);
+  expect(latest().brandId).toEqual(['323abafb-8706-56f3-8745-3e69eb7ba831']);
+  fireEvent.click(screen.getByText('Xoá tất cả'));
+  await screen.findByText(/Không tìm thấy sản phẩm phù hợp với/);
+  expect(dell.checked).toBe(false);
+  expect(latest().brandId).toBeUndefined();
+});
+
 it('explains search limits when the server rejects the query', async () => {
   vi.spyOn(api, 'get').mockImplementation(async (path) => {
     if (path === '/api/categories') return [];

@@ -9,6 +9,7 @@ import CategoryHeading from "./CategoryHeading.jsx";
 import CategoryPagination from "./CategoryPagination.jsx";
 import CategoryProductGrid from "./CategoryProductGrid.jsx";
 import { initialCategoryFilters } from "./categoryDefault";
+import { brandOptions } from "./brandOptions";
 import "../storefront/StorefrontPage.css";
 import "./CategoryPage.css";
 
@@ -47,7 +48,11 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
     ? `Từ ${formatVnd(minPrice)}₫`
     : `${formatVnd(minPrice)}₫ - ${formatVnd(maxPrice)}₫`;
   const activeChips = [
-    ...appliedFilters.brands.map((brand) => ({ key: `brand-${brand}`, label: brand, onRemove: () => removeValue("brands", brand) })),
+    ...brandOptions.filter(({ value }) => appliedFilters.brands.includes(value)).map(({ value, label }) => ({
+      key: `brand-${value}`,
+      label,
+      onRemove: () => removeValue("brands", value),
+    })),
     ...(appliedFilters.minRam ? [{ key: "ram", label: `RAM: ${appliedFilters.minRam}GB trở lên`, onRemove: () => updateFilters({ minRam: 0 }) }] : []),
     ...(hasPriceFilter ? [{
       key: "price",
