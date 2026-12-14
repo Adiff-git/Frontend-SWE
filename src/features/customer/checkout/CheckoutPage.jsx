@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import AddressFormDialog from "../account/AddressFormDialog.jsx";
 import CheckoutDelivery from "./CheckoutDelivery.jsx";
 import CheckoutPayment from "./CheckoutPayment.jsx";
 import CheckoutSummary from "./CheckoutSummary.jsx";
@@ -13,8 +14,19 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
   const [notice, setNotice] = useState("");
+  const [addressDialogOpen, setAddressDialogOpen] = useState(false);
+  const [addressPending, setAddressPending] = useState(false);
 
   const selectedAddress = checkout.addresses.find((a) => a.id === checkout.addressId) ?? null;
+
+  async function handleCreateAddress(payload) {
+    setAddressPending(true);
+    try {
+      await checkout.addAddress(payload); // must throw on failure so the form shows the error
+    } finally {
+      setAddressPending(false);
+    }
+  }
 
   async function handleConfirm() {
     const receipt = await checkout.submit(); // undefined on failure
@@ -41,10 +53,10 @@ export default function CheckoutPage() {
       <div className="checkout-page__layout" data-node-id="299:1936">
         <div className="checkout-page__form">
           <CheckoutDelivery
-            address={selectedAddress}
-            addresses={checkout.addresses}
-            onSelectAddress={checkout.setAddressId}
-            onAddAddress={() => setNotice("Form thêm địa chỉ sẽ được bổ sung.")}
+              address={selectedAddress}
+              addresses={checkout.addresses}
+              onSelectAddress={checkout.setAddressId}
+              onAddAddress={() => setAddressDialogOpen(true)}
           />
           <CheckoutPayment />
         </div>
@@ -71,5 +83,11 @@ export default function CheckoutPage() {
       {checkout.error && <p className="checkout-page__notice" role="alert">{checkout.error.message}</p>}
       {notice && <p className="checkout-page__notice" role="status">{notice}</p>}
     </div>
+    <AddressFormDialog
+      open={addressDialogOpen}
+      onClose={() => setAddressDialogOpen(false)}
+      onSubmit={handleCreateAddress}
+      isPending={addressPending}
+    />
   </main>;
 }

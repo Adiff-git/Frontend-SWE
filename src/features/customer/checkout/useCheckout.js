@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAddresses } from "../../../api/addresses.js";
+import { getAddresses, createAddress } from "../../../api/addresses.js";
 import { getCart, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
 
 const MESSAGES = {
@@ -113,6 +113,17 @@ export default function useCheckout() {
     }
   }, [addressId, paymentMethodId, submitting]);
 
+  const addAddress = useCallback(async (payload) => {
+      const created = await createAddress(payload); // throws ApiError on failure; the dialog displays it
+      try {
+        setAddresses(await getAddresses());          // picks up default-flag changes
+      } catch {
+        setAddresses((prev) => [...prev, created]);  // refetch failed, but the create succeeded
+      }
+      setAddressId(created.id);                      // select the new address
+      return created;
+  }, []);
+
   return {
     items, cart, addresses, addressId, setAddressId,
     subtotal: cart?.selectedSubtotal?.amount ?? 0,
@@ -122,5 +133,6 @@ export default function useCheckout() {
     loading, submitting, error, receipt, vouchers, voucherBusy, selectVoucher,
     canSubmit: !loading && !submitting && !voucherBusy && items.length > 0 && addressId != null && paymentMethodId != null,
     submit, reload,
+    addAddress,
   };
 }
