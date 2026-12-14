@@ -51,14 +51,15 @@ function CancelOrder({ order }) {
 }
 
 export default function OrderConfirmation({ order, skippedItems, detail }) {
-  const completed = detail && order.status === "COMPLETED";
-  const history = useMyReviews(completed);
+  const pendingPreview = import.meta.env.DEV && order.status === "PENDING";
+  const canReview = detail && (order.status === "COMPLETED" || pendingPreview);
+  const history = useMyReviews(canReview);
   const [selected, setSelected] = useState(null);
   const [saved, setSaved] = useState(false);
-  const counts = completed && history.data && orderReviewCounts(order, history.data);
+  const counts = canReview && history.data && orderReviewCounts(order, history.data);
 
   function reviewControl(item) {
-    if (!completed || !item.productId || !history.data || history.isError) return null;
+    if (!canReview || !item.productId || !history.data || history.isError) return null;
     const { reviewed, total } = counts.get(item.id);
     if (reviewed >= total) return <Link className="review-order-link" to="/profile/reviews">✓ Đã đánh giá</Link>;
     return <>
@@ -99,10 +100,10 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
 
       <section className="order-confirmation__card">
         <h2>Sản phẩm</h2>
-        {completed && history.isPending && <p role="status">Đang kiểm tra đánh giá…</p>}
-        {completed && history.isError && <p role="alert">Không thể tải đánh giá. <button onClick={() => history.refetch()}>Thử lại</button></p>}
+        {canReview && history.isPending && <p role="status">Đang kiểm tra đánh giá…</p>}
+        {canReview && history.isError && <p role="alert">Không thể tải đánh giá. <button onClick={() => history.refetch()}>Thử lại</button></p>}
         {saved && <p role="status">Đã gửi đánh giá.</p>}
-        {selected && <ReviewDialog action="create" orderId={order.id} item={selected}
+        {canReview && selected && <ReviewDialog action="create" orderId={order.id} item={selected} pendingPreview={pendingPreview}
           onClose={() => setSelected(null)} onSaved={() => { setSelected(null); setSaved(true); }} />}
         <ul className="order-confirmation__items">
           {order.items.map((item) => <li key={item.id}>

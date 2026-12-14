@@ -24,7 +24,7 @@ function Photo({ image, index, remove }) {
   </div>;
 }
 
-export default function ReviewDialog({ action, review, orderId, item, onClose, onSaved }) {
+export default function ReviewDialog({ action, review, orderId, item, pendingPreview = false, onClose, onSaved }) {
   const { generation } = useAuth();
   const client = useQueryClient();
   const [rating, setRating] = useState(review?.rating ?? 0);
@@ -60,6 +60,7 @@ export default function ReviewDialog({ action, review, orderId, item, onClose, o
       if (!mutation.isPending && (deleting || (rating && length <= 2000))) mutation.mutate();
     }}>
       <strong>{item?.productNameSnapshot ?? review?.purchasedProductName}</strong>
+      {pendingPreview && <p>Chế độ thử nghiệm. Máy chủ hiện chỉ lưu đánh giá khi đơn hàng đã hoàn thành.</p>}
       <small>{Object.values(item?.variantOptionsSnapshot ?? review?.purchasedOptions ?? {}).join(' · ')}</small>
       {deleting ? <p>Đánh giá và hình ảnh đi kèm sẽ bị xóa. Bạn không thể hoàn tác thao tác này.</p> :
         <fieldset disabled={mutation.isPending}>
@@ -84,7 +85,9 @@ export default function ReviewDialog({ action, review, orderId, item, onClose, o
           </label>}
           {warning && <p role="alert">{warning}</p>}
         </fieldset>}
-      {mutation.isError && <p role="alert">{[404, 409].includes(mutation.error.status)
+      {mutation.isError && <p role="alert">{pendingPreview && mutation.error.status === 409
+        ? 'Đánh giá chưa được lưu vì đơn hàng đang chờ xác nhận.'
+        : [404, 409].includes(mutation.error.status)
         ? 'Đánh giá hoặc đơn hàng đã thay đổi. Vui lòng đóng và kiểm tra lại.'
         : 'Không thể hoàn tất thao tác. Vui lòng thử lại.'}</p>}
       <div className="review-actions">

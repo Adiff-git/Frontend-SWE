@@ -54,6 +54,20 @@ it('creates a review for the exact unreviewed order item and reloads history', a
   expect(api.post).toHaveBeenCalledWith('/api/me/orders/3/items/8/reviews', { rating: 4, comment: 'Great', imageIds: [] });
 });
 
+it('allows pending orders in development and preserves the draft on server rejection', async () => {
+  const user = userEvent.setup();
+  api.get.mockResolvedValue({ totalPages: 0, items: [] });
+  api.post.mockRejectedValueOnce({ status: 409 });
+  renderWithProviders(<OrderConfirmation order={{ ...order, status: 'PENDING' }} detail skippedItems={[]} />);
+  await user.click(await button('Đánh giá'));
+  await user.click(await button('5 sao'));
+  await user.type(screen.getByRole('textbox'), 'Draft');
+  await user.click(await button('Gửi đánh giá'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Đánh giá chưa được lưu');
+  expect(screen.getByRole('textbox')).toHaveValue('Draft');
+  expect(screen.queryByText('Đã gửi đánh giá.')).toBeNull();
+});
+
 it('does not load history or offer creation on shipping orders', () => {
   renderWithProviders(<OrderConfirmation order={{ ...order, status: 'SHIPPING' }} detail skippedItems={[]} />);
   expect(api.get).not.toHaveBeenCalled();
