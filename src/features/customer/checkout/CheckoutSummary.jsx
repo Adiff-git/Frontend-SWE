@@ -9,6 +9,7 @@ export default function CheckoutSummary({
   items,
   subtotal,
   voucherDiscount = 0,
+  shippingFee,
   total,
   submitting = false,
   disabled = false,
@@ -24,7 +25,7 @@ export default function CheckoutSummary({
     <div className="checkout-summary__ledger">
       <div><span>Tiền hàng ({items.length} sản phẩm)</span><strong>{money(subtotal)}</strong></div>
       {voucherDiscount > 0 && <div><span>Voucher</span><strong className="checkout-summary__free">-{money(voucherDiscount)}</strong></div>}
-      <div><span>Phí vận chuyển</span><strong>Sẽ được xác nhận sau</strong></div>
+      <div><span>Phí vận chuyển</span><strong>{money(shippingFee)}</strong></div>
     </div>
     <div className="checkout-summary__total"><strong>TỔNG THANH TOÁN:</strong><b>{money(total)}</b><span>Đã bao gồm VAT</span></div>
     <button className="checkout-summary__confirm" type="button" onClick={onConfirm} disabled={disabled}>
