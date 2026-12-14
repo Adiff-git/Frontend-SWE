@@ -56,6 +56,8 @@ export default function CheckoutPage() {
               addresses={checkout.addresses}
               addressId={checkout.addressId}
               onSelectAddress={checkout.setAddressId}
+              note={checkout.note}
+              onNoteChange={checkout.setNote}  
               onAddAddress={() => setAddressDialogOpen(true)}
           />
           <CheckoutPayment />

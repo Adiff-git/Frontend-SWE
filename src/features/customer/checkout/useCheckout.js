@@ -39,10 +39,11 @@ export default function useCheckout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [receipt, setReceipt] = useState(null);
-  const attempt = useRef({ key: null, addressId: null });
+  const attempt = useRef({ key: null, signature: null });
   const [vouchers, setVouchers] = useState([]);
   const [voucherBusy, setVoucherBusy] = useState(false);
   const [paymentMethodId, setPaymentMethodId] = useState(null);
+  const [note, setNote] = useState("");
 
   const applyData = useCallback(([c, a, v, p]) => {
     setCart(c);
@@ -95,23 +96,26 @@ export default function useCheckout() {
   }, []);
 
   const submit = useCallback(async () => {
-    if (!addressId || !paymentMethodId || submitting) return;
-    // Same key for retries of the same address; new key if the address changed.
-    if (attempt.current.addressId !== addressId) {
-      attempt.current = { key: crypto.randomUUID(), addressId };
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await placeOrder({ addressId, paymentMethodId, idempotencyKey: attempt.current.key });
-      setReceipt(result); // { order, skippedItems }
-      return result;
-    } catch (err) {
-      setError(toCheckoutError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  }, [addressId, paymentMethodId, submitting]);
+      if (!addressId || !paymentMethodId || submitting) return;
+      const cleanNote = note.trim() || undefined;
+      const signature = `${addressId}|${paymentMethodId}|${cleanNote ?? ""}`;
+      if (attempt.current.signature !== signature) {
+        attempt.current = { key: crypto.randomUUID(), signature };
+      }
+      setSubmitting(true);
+      setError(null);
+      try {
+        const result = await placeOrder({
+          addressId, paymentMethodId, note: cleanNote, idempotencyKey: attempt.current.key,
+        });
+        setReceipt(result);
+        return result;
+      } catch (err) {
+        setError(toCheckoutError(err));
+      } finally {
+        setSubmitting(false);
+      }
+  }, [addressId, paymentMethodId, note, submitting]);
 
   const addAddress = useCallback(async (payload) => {
       const created = await createAddress(payload); // throws ApiError on failure; the dialog displays it
@@ -126,6 +130,7 @@ export default function useCheckout() {
 
   return {
     items, cart, addresses, addressId, setAddressId,
+    note, setNote,
     subtotal: cart?.selectedSubtotal?.amount ?? 0,
     voucherDiscount: cart?.voucherDiscount?.amount ?? 0,
     total: cart?.finalTotal?.amount ?? 0,

@@ -7,7 +7,7 @@ export const applyVoucher = (walletEntitlementId) =>
   api.put("/api/me/cart/voucher", { walletEntitlementId });
 export const removeVoucher = () => api.delete("/api/me/cart/voucher");
 
-export const placeOrder = ({ addressId, paymentMethodId, idempotencyKey }) =>
-  api.post("/api/me/cart/checkout", { addressId, paymentMethodId }, {
+export const placeOrder = ({ addressId, paymentMethodId, note, idempotencyKey }) =>
+  api.post("/api/me/cart/checkout", { addressId, paymentMethodId, note }, {
     headers: { "Idempotency-Key": idempotencyKey },
   });
