@@ -1,5 +1,8 @@
-import { categories, heroSlides, brands, discoveryPrompts } from "../../../mocks/storefront";
-import { useMemo, useState } from "react";
+import { brandOptions } from "../category/brandOptions";
+import { storefrontCategories } from "./categoryOptions";
+import { discoveryOptions } from "./discoveryOptions";
+import { heroSlides } from "../../../mocks/storefront";
+import { useEffect, useState } from "react";
 import useAddToCart from "../cart/useAddToCart.js";
 import useStorefront from "./useStorefront";
 import BrandPartners from "./BrandPartners";
@@ -11,59 +14,74 @@ import ServiceCommitments from "./ServiceCommitments";
 import StorefrontFooter from "./StorefrontFooter";
 import "./StorefrontPage.css";
 
+const brands = brandOptions.map(({ value, label }) => ({ id: value, name: label }));
+
 export default function StorefrontPage() {
-  const { data, isPending, isError, refetch } = useStorefront();
   const { addToCart, addedProducts, addingProductId, message: cartMessage } = useAddToCart();
-  const [activeCategory, setActiveCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({});
+  const [page, setPage] = useState(0);
+  const query = search.trim();
+  useEffect(() => {
+    if (query === (filters.q ?? "")) return;
+    const timer = setTimeout(() => {
+      setFilters(current => ({ ...current, q: query || undefined }));
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, filters.q]);
 
-  const visibleProducts = useMemo(() => {
-    const products = data?.products ?? [];
-    const query = search.trim().toLocaleLowerCase("vi");
-    return products.filter((product) => {
-      const matchesCategory = !activeCategory || product.category === activeCategory;
-      const matchesSearch = !query || `${product.name} ${product.category}`.toLocaleLowerCase("vi").includes(query);
-      return matchesCategory && matchesSearch;
-    });
-  }, [data, activeCategory, search]);
+  const browsing = Boolean(filters.all || filters.q || filters.categoryId || filters.brandId);
+  const { categoryId, brandId, q, sort } = filters;
+  const { results, categories } = useStorefront(
+    browsing ? { categoryId, brandId, q, sort, page } : null
+  );
+  const { data, isPending, isError, refetch } = results;
+  const options = storefrontCategories(categories.data ?? []);
+  const prompts = discoveryOptions(options);
 
-  function selectPrompt(prompt) {
-    setSearch(prompt.includes("iPhone") ? "iPhone" : prompt.includes("iPad") ? "iPad" : "laptop");
-    setActiveCategory("");
-    document.getElementById("featured-products")?.scrollIntoView({ behavior: "smooth" });
-  }
-
-  function selectCategory(category) {
-    setActiveCategory((current) => current === category ? "" : category);
-    document.getElementById("featured-products")?.scrollIntoView({ behavior: "smooth" });
-  }
-
-  function showAllCategories() {
-    setActiveCategory("");
-    document.getElementById("featured-products")?.scrollIntoView({ behavior: "smooth" });
+  function show(next) {
+    setFilters(next);
+    setSearch(next.q ?? "");
+    setPage(0);
+    document.getElementById("featured-products")?.scrollIntoView?.({ behavior: "smooth" });
   }
 
   return (
     <div className="storefront" data-node-id="3:9206">
       <div className="storefront__content">
         <HeroSection slides={heroSlides} products={data?.products} onAddToCart={addToCart} />
-        <CategorySection categories={categories} activeCategory={activeCategory} onSelectCategory={selectCategory} onShowAll={showAllCategories} />
+        {categories.isError ? (
+          <button className="text-link" onClick={() => categories.refetch()}>Tải lại danh mục</button>
+        ) : options.length > 0 && (
+          <CategorySection categories={options} activeCategory={categoryId}
+            onSelectCategory={id => show({ ...filters, q: query, sort: undefined, categoryId: id === categoryId ? undefined : id })}
+            onShowAll={() => show({ all: true })} />
+        )}
         {cartMessage && <p className="storefront__cart-message" role="status">{cartMessage}</p>}
         <FeaturedProducts
           loading={isPending}
           error={isError}
           onRetry={() => refetch()}
           personalized={data?.personalized}
-          hasRecommendations={Boolean(data?.products.length)}
+          browsing={browsing}
+          onReset={() => show({})}
+          brands={brands}
+          brandId={brandId}
+          onBrandChange={id => show({ ...filters, q: query, brandId: id || undefined })}
+          page={page}
+          totalPages={data?.totalPages}
+          onPageChange={setPage}
           addedProducts={addedProducts}
           addingProductId={addingProductId}
           onAddToCart={addToCart}
           onSearchChange={setSearch}
-          products={visibleProducts}
+          products={data?.products ?? []}
           search={search}
         />
-        <DiscoveryBanner discoveryPrompts={discoveryPrompts} onSelectPrompt={selectPrompt} />
-        <BrandPartners brands={brands} />
+        {prompts.length > 0 && <DiscoveryBanner discoveryPrompts={prompts}
+          onSelectPrompt={prompt => show(prompt.filters)} />}
+        <BrandPartners brands={brands} onSelect={id => show({ brandId: id })} />
         <ServiceCommitments />
       </div>
       <StorefrontFooter />

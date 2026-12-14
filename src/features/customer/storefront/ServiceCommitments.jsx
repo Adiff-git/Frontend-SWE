@@ -6,7 +6,7 @@ export default function ServiceCommitments() {
     <section className="services" id="services" data-node-id="3:9616" aria-label="Cam kết dịch vụ">
       <article className="service-card">
         <span className="service-card__icon"><IconShoppingBag size={22} /></span>
-        <div><h3>100% Chính hãng</h3><p>Ủy quyền chính thức, nguyên seal, kích hoạt bảo hành điện tử chính ngạch 12 tháng.</p></div>
+        <div><h3>Thông tin sản phẩm</h3><p>Xem giá và tình trạng còn hàng của từng phiên bản trên trang sản phẩm.</p></div>
       </article>
       <article className="service-card service-card--wide">
         <span className="service-card__icon"><IconArrowRight size={22} /></span>

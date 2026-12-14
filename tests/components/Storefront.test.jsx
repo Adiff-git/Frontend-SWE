@@ -12,6 +12,8 @@ vi.mock("../../src/features/customer/cart/useAddToCart", () => ({
   default: () => ({ addedProducts: [] }),
 }));
 
+const feed = vi.fn();
+const catalog = vi.fn();
 const customer = { status: "authenticated", user: { id: "customer" }, generation: 1 };
 const results = (name) => ({ items: [{
   id: "product", name, category: { name: "Laptop" }, primaryImageUrl: null,
@@ -31,29 +33,36 @@ function mount() {
 }
 
 beforeEach(() => {
-  api.get.mockReset();
+  feed.mockReset();
+  catalog.mockReset().mockResolvedValue({ items: [], totalPages: 0 });
+  api.get.mockReset().mockImplementation((path, params, options) => {
+    if (path === "/api/categories") return Promise.resolve([{ id: "cat", name: "Máy ảnh", parentCategoryId: null }]);
+    if (path === "/api/products") return catalog(params, options);
+    return feed(path, params, options);
+  });
   useAuth.mockReturnValue({ status: "guest", generation: 0 });
 });
 
 it("loads public cards and distinguishes filtered results from an empty feed", async () => {
-  api.get.mockResolvedValue(results("Public laptop"));
+  feed.mockResolvedValue(results("Public laptop"));
   mount();
   expect(await screen.findByRole("link", { name: /Public laptop/ })).toHaveAttribute("href", "/products/product");
-  expect(api.get).toHaveBeenCalledWith("/api/recommendations", { limit: 10 }, expect.objectContaining({ auth: false }));
+  expect(feed).toHaveBeenCalledWith("/api/recommendations", { limit: 10 }, expect.objectContaining({ auth: false }));
   expect(screen.getByText("250.000₫")).toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "missing" } });
-  expect(screen.getByText(/bộ lọc hiện tại/)).toBeInTheDocument();
+  await screen.findByText(/bộ lọc hiện tại/);
+  expect(catalog).toHaveBeenCalledWith(expect.objectContaining({ q: "missing" }), expect.objectContaining({ auth: false }));
 });
 
 it("waits for session resolution and clears private cards immediately on logout", async () => {
   useAuth.mockReturnValue({ status: "checking" });
-  api.get.mockResolvedValueOnce(results("Private laptop")).mockResolvedValueOnce({ items: [] });
+  feed.mockResolvedValueOnce(results("Private laptop")).mockResolvedValueOnce({ items: [] });
   const refresh = mount();
-  expect(api.get).not.toHaveBeenCalled();
+  expect(feed).not.toHaveBeenCalled();
   useAuth.mockReturnValue(customer);
   refresh();
   await screen.findByText("Private laptop");
-  expect(api.get).toHaveBeenCalledWith("/api/me/recommendations", { limit: 10 }, expect.objectContaining({ auth: true }));
+  expect(feed).toHaveBeenCalledWith("/api/me/recommendations", { limit: 10 }, expect.objectContaining({ auth: true }));
   useAuth.mockReturnValue({ status: "guest", generation: 2 });
   refresh();
   expect(screen.queryByText("Private laptop")).toBeNull();
@@ -62,18 +71,18 @@ it("waits for session resolution and clears private cards immediately on logout"
 
 it("uses the general heading when personalized recommendations fail", async () => {
   useAuth.mockReturnValue(customer);
-  api.get.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce(results("Fallback laptop"));
+  feed.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce(results("Fallback laptop"));
   mount();
   await screen.findByText("Fallback laptop");
   expect(screen.getByRole("heading", { name: "Sản phẩm gợi ý" })).toBeInTheDocument();
-  expect(api.get.mock.calls[1][2].auth).toBe(false);
+  expect(feed.mock.calls[1][2].auth).toBe(false);
 });
 
 it("cancels an outstanding private request when the customer changes", async () => {
   useAuth.mockReturnValue(customer);
-  api.get.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce(results("New account"));
+  feed.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce(results("New account"));
   const refresh = mount();
-  const { signal } = api.get.mock.calls[0][2];
+  const { signal } = feed.mock.calls[0][2];
   useAuth.mockReturnValue({ ...customer, user: { id: "other" }, generation: 2 });
   refresh();
   expect(signal.aborted).toBe(true);
@@ -82,9 +91,57 @@ it("cancels an outstanding private request when the customer changes", async () 
 });
 
 it("retries a failed feed without reloading the page", async () => {
-  api.get.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce(results("Recovered laptop"));
+  feed.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce(results("Recovered laptop"));
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
   await screen.findByText("Recovered laptop");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("combines category and brand IDs and resets paging for discovery", async () => {
+  feed.mockResolvedValue(results("Recommended"));
+  catalog.mockResolvedValue({ ...results("Catalog item"), totalPages: 3 });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Máy ảnh" }));
+  await screen.findByText("Catalog item");
+  expect(catalog.mock.lastCall[0].categoryId).toBe("cat");
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "2672986e-5795-5950-87ad-8dc8391c546e" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Trang sau" }));
+  expect(catalog.mock.lastCall[0]).toMatchObject({ categoryId: "cat", brandId: "2672986e-5795-5950-87ad-8dc8391c546e", page: 1 });
+  fireEvent.click(screen.getByRole("button", { name: /Máy ảnh · Giá/ }));
+  expect(catalog.mock.lastCall[0]).toMatchObject({ categoryId: "cat", sort: "price-asc", page: 0 });
+  expect(catalog.mock.lastCall[0].brandId).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Về gợi ý" }));
+  await screen.findByText("Recommended");
+});
+
+it("returns to recommendations after catalog failure", async () => {
+  feed.mockResolvedValue(results("Recommended"));
+  catalog.mockRejectedValue(new Error("Unavailable"));
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Xem tất cả sản phẩm" }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Về gợi ý" }));
+  await screen.findByText("Recommended");
+});
+
+it("shows live child categories and all artifact brands without requesting details", async () => {
+  feed.mockResolvedValue(results("Recommended"));
+  api.get.mockImplementation((path, params, options) => {
+    if (path === "/api/categories") return Promise.resolve([
+      { id: "root", name: "Electronics", parentCategoryId: null },
+      { id: "31549723-c1a2-56a6-a1a1-64da36e16f65", name: "Máy tính xách tay", parentCategoryId: "root" },
+      { id: "other", name: "Máy ảnh", parentCategoryId: "root" },
+    ]);
+    if (path === "/api/products") return catalog(params, options);
+    return feed(path, params, options);
+  });
+  mount();
+  await screen.findByText("Recommended");
+  expect(await screen.findByRole("button", { name: "Máy tính xách tay" })).toBeInTheDocument();
+  expect(screen.queryByText(/Electronics/)).toBeNull();
+  expect(screen.getAllByRole("option")).toHaveLength(26);
+  expect(api.get.mock.calls.map(([path]) => path)).toEqual(["/api/recommendations", "/api/categories"]);
+  fireEvent.click(screen.getByRole("button", { name: "Apple" }));
+  expect(catalog.mock.lastCall[0].brandId).toBe("2672986e-5795-5950-87ad-8dc8391c546e");
 });

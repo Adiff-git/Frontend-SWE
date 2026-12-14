@@ -25,3 +25,12 @@ export async function getRecommendations(personalized, signal) {
   }
   return { products: await loadRecommendations(false, signal), personalized: false };
 }
+
+export function getCategories(signal) {
+  return api.get("/api/categories", {}, { auth: false, signal });
+}
+
+export async function searchProducts(filters, signal) {
+  const page = await api.get("/api/products", { ...filters, size: 12 }, { auth: false, signal });
+  return { products: page.items.map(toProductCard), totalPages: page.totalPages };
+}

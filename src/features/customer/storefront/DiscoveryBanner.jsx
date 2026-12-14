@@ -11,8 +11,8 @@ export default function DiscoveryBanner({ discoveryPrompts, onSelectPrompt }) {
       <div className="discovery__prompts">
         <p>Khám phá nhanh theo nhu cầu mua hàng:</p>
         {discoveryPrompts.map((prompt) => (
-          <button key={prompt} className="discovery__prompt" onClick={() => onSelectPrompt(prompt)}>
-            <IconSparkles size={15} /> <span>{prompt}</span><IconArrowRight className="discovery__arrow" size={15} />
+          <button key={prompt.id} className="discovery__prompt" onClick={() => onSelectPrompt(prompt)}>
+            <IconSparkles size={15} /> <span>{prompt.label}</span><IconArrowRight className="discovery__arrow" size={15} />
           </button>
         ))}
       </div>
