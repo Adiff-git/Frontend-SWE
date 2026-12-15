@@ -391,6 +391,15 @@
   color: var(--color-error);
 }
 
+.chat-widget__express-bar {
+  margin-top: 10px;
+}
+
+.chat-widget__express-btn {
+  width: 100%;
+  justify-content: center;
+}
+
 .chat-widget__status:not(:empty),
 .chat-widget__error {
   margin-top: var(--space-12);

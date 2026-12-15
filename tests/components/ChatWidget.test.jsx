@@ -248,7 +248,7 @@ describe('ChatWidget', () => {
     fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
 
     expect(await screen.findByText('Chuyển tới trang thanh toán')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Xác nhận$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Đi tới thanh toán$/i }));
 
     expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
     expect(execSpy).toHaveBeenCalledTimes(1);
@@ -356,5 +356,70 @@ describe('ChatWidget', () => {
       expect.objectContaining({ message: 'Ưu tiên RAM 16GB', sessionId: 'sess-qr-1' }),
       expect.any(Object),
     );
+  });
+
+  it('executes 1-click express checkout sequentially and stops before checkout if a step fails', async () => {
+    const execOrder = [];
+    const execSpy = vi
+      .spyOn(assistantApi, 'executePendingAction')
+      .mockImplementationOnce(async (act) => {
+        execOrder.push(act.actionType);
+        return { ok: true };
+      })
+      .mockImplementationOnce(async (act) => {
+        execOrder.push(act.actionType);
+        return { ok: true };
+      })
+      .mockImplementationOnce(async (act) => {
+        execOrder.push(act.actionType);
+        return { navigateTo: '/checkout', state: { note: 'Express' } };
+      });
+
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValueOnce({
+      answer: 'Tôi đã chuẩn bị trọn gói mua nhanh cho bạn.',
+      sessionId: 'sess-express-1',
+      catalogVerified: true,
+      recommendedProductIds: [],
+      products: [],
+      pendingActions: [
+        {
+          actionType: 'ADD_TO_CART',
+          requiresConfirmation: true,
+          summary: 'Thêm 1x Acer Nitro 5 vào giỏ hàng',
+          payload: { productVariantId: 'var-nitro', quantity: 1 },
+        },
+        {
+          actionType: 'APPLY_VOUCHER',
+          requiresConfirmation: true,
+          summary: 'Áp dụng voucher DEMO_PERCENT',
+          payload: { walletEntitlementId: 6 },
+        },
+        {
+          actionType: 'PLACE_ORDER',
+          requiresConfirmation: true,
+          summary: 'Xác nhận đặt hàng và chuyển sang thanh toán',
+          payload: { note: 'Express' },
+        },
+      ],
+      quickReplies: [],
+    });
+
+    renderWithProviders(<ChatWidget />, { authValue: authenticatedAuthValue });
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Mua luôn Acer Nitro 5 và đi tới thanh toán' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    const expressBtn = await screen.findByRole('button', {
+      name: /Xác nhận tất cả & Đi tới thanh toán/i,
+    });
+    fireEvent.click(expressBtn);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Đã xác nhận')).toHaveLength(3);
+    });
+    expect(execSpy).toHaveBeenCalledTimes(3);
+    expect(execOrder).toEqual(['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER']);
   });
 });
