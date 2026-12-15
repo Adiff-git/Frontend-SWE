@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router-dom'
 import Button from '../../components/Button'
 import useAuth from '../../hooks/useAuth'
 import {
+  executePendingAction,
   formatVndPrice,
   isMockAssistantEnabled,
   MAX_CHAT_HISTORY_MESSAGES,
@@ -61,8 +63,17 @@ function getAvailabilityLabel(availability) {
   return availability.status
 }
 
+function getActionLabel(actionType) {
+  if (actionType === 'ADD_TO_CART') return 'Thêm vào giỏ'
+  if (actionType === 'APPLY_VOUCHER') return 'Áp dụng voucher'
+  if (actionType === 'PLACE_ORDER') return 'Đặt hàng & Thanh toán'
+  return 'Xác nhận'
+}
+
 function ChatWidget() {
   const { user, generation } = useAuth()
+  const navigate = useNavigate()
+  const queryClient = useContext(QueryClientContext)
   const mockMode = isMockAssistantEnabled()
 
   const initialStored = loadStoredConversation(user?.id)
@@ -74,6 +85,8 @@ function ChatWidget() {
   const [draft, setDraft] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [failedTurn, setFailedTurn] = useState(null)
+  const [actionStates, setActionStates] = useState({})
+  const [batchRunningId, setBatchRunningId] = useState(null)
   const [isNearBottom, setIsNearBottom] = useState(true)
 
   const panelId = useId()
@@ -117,6 +130,8 @@ function ChatWidget() {
     setMessages([])
     setHistory([])
     setSessionId(null)
+    setActionStates({})
+    setBatchRunningId(null)
     saveStoredConversation(targetUserId, { messages: [], history: [], sessionId: null })
     pinnedRef.current = true
     setIsNearBottom(true)
@@ -160,6 +175,8 @@ function ChatWidget() {
         content: result.answer,
         catalogVerified: result.catalogVerified,
         products: result.products,
+        pendingActions: result.pendingActions,
+        quickReplies: result.quickReplies,
       }
 
       setMessages((previous) => [...previous, response])
@@ -205,6 +222,116 @@ function ChatWidget() {
     setDraft('')
     inputRef.current?.focus({ preventScroll: true })
     void requestResponse(turn)
+  }
+
+  function formatActionError(error, action) {
+    let message = error?.message || 'Không thể thực hiện thao tác. Vui lòng thử lại.'
+    const actionType = action?.actionType || action?.type
+    if (error?.status === 401) {
+      message = 'Vui lòng đăng nhập để thực hiện thao tác này.'
+    } else if (error?.status === 409) {
+      message = 'Sản phẩm đã hết hàng hoặc không đủ số lượng trong kho.'
+    } else if (error?.status === 422 && actionType === 'APPLY_VOUCHER') {
+      message = 'Voucher không hợp lệ, đã hết hạn hoặc chưa đủ điều kiện áp dụng.'
+    }
+    return message
+  }
+
+  async function handleConfirmAction(actionKey, action) {
+    if (!user && !mockMode) {
+      setActionStates((prev) => ({
+        ...prev,
+        [actionKey]: { status: 'error', message: 'Vui lòng đăng nhập để thực hiện thao tác này.' },
+      }))
+      return
+    }
+    setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'loading' } }))
+    try {
+      const outcome = await executePendingAction(action)
+      const actionType = action?.actionType || action?.type
+      if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
+        void queryClient?.invalidateQueries({ queryKey: ['cart'] })
+      }
+      if (outcome?.navigateTo) {
+        if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
+        navigate(outcome.navigateTo, { state: outcome.state })
+      }
+      setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'confirmed' } }))
+    } catch (error) {
+      setActionStates((prev) => ({
+        ...prev,
+        [actionKey]: {
+          status: 'error',
+          message: formatActionError(error, action),
+        },
+      }))
+    }
+  }
+
+  async function handleConfirmAllActions(message) {
+    const actions = message.pendingActions || []
+    if (actions.length < 2 || batchRunningId !== null) return
+    const firstPendingIdx = actions.findIndex((_, idx) => {
+      const st = actionStates[`${message.id}-${idx}`]?.status
+      return st !== 'confirmed' && st !== 'cancelled'
+    })
+    if (firstPendingIdx === -1) return
+
+    if (!user && !mockMode) {
+      setActionStates((prev) => ({
+        ...prev,
+        [`${message.id}-${firstPendingIdx}`]: {
+          status: 'error',
+          message: 'Vui lòng đăng nhập để thực hiện thao tác này.',
+        },
+      }))
+      return
+    }
+
+    setBatchRunningId(message.id)
+    let finalNavigation = null
+    let failed = false
+    try {
+      for (let idx = 0; idx < actions.length; idx += 1) {
+        const actionKey = `${message.id}-${idx}`
+        const currentStatus = actionStates[actionKey]?.status
+        if (currentStatus === 'confirmed' || currentStatus === 'cancelled') continue
+
+        const action = actions[idx]
+        setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'loading' } }))
+        try {
+          const outcome = await executePendingAction(action)
+          const actionType = action?.actionType || action?.type
+          if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
+            void queryClient?.invalidateQueries({ queryKey: ['cart'] })
+          }
+          setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'confirmed' } }))
+          if (outcome?.navigateTo) {
+            finalNavigation = outcome
+          }
+        } catch (error) {
+          failed = true
+          setActionStates((prev) => ({
+            ...prev,
+            [actionKey]: {
+              status: 'error',
+              message: formatActionError(error, action),
+            },
+          }))
+          break
+        }
+      }
+      if (!failed && finalNavigation?.navigateTo) {
+        if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
+        navigate(finalNavigation.navigateTo, { state: finalNavigation.state })
+      }
+    } finally {
+      setBatchRunningId(null)
+    }
+  }
+
+  function handleCancelAction(actionKey) {
+    setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'cancelled' } }))
   }
 
   function submitMessage(event) {
@@ -476,6 +603,96 @@ function ChatWidget() {
                     })}
                   </ul>
                 )}
+                {message.role === 'assistant' && message.pendingActions?.length > 0 && (() => {
+                  const unsettledActions = message.pendingActions.filter((_, idx) => {
+                    const st = actionStates[`${message.id}-${idx}`]?.status
+                    return st !== 'confirmed' && st !== 'cancelled'
+                  })
+                  const hasCheckoutStep = message.pendingActions.some(
+                    (item) => (item.actionType || item.type) === 'PLACE_ORDER',
+                  )
+                  const isBatchRunning = batchRunningId === message.id
+                  return (
+                    <div className="chat-widget__actions-wrap">
+                      {unsettledActions.length >= 2 && (
+                        <div className="chat-widget__express-bar">
+                          <Button
+                            type="button"
+                            className="chat-widget__express-btn"
+                            loading={isBatchRunning}
+                            onClick={() => handleConfirmAllActions(message)}
+                          >
+                            {hasCheckoutStep
+                              ? 'Xác nhận tất cả & Đi tới thanh toán'
+                              : 'Xác nhận tất cả'}
+                          </Button>
+                        </div>
+                      )}
+                      <ul className="chat-widget__actions" aria-label="Hành động cần xác nhận">
+                        {message.pendingActions.map((action, idx) => {
+                          const actionKey = `${message.id}-${idx}`
+                          const state = actionStates[actionKey] || { status: 'pending' }
+                          const actionType = action.actionType || action.type
+                          return (
+                            <li key={actionKey} className="chat-widget__action-card">
+                              <span className="chat-widget__action-tag">
+                                {getActionLabel(actionType)}
+                              </span>
+                              <p className="chat-widget__action-summary">{action.summary}</p>
+                              {state.status === 'confirmed' ? (
+                                <p className="chat-widget__action-done">Đã xác nhận</p>
+                              ) : state.status === 'cancelled' ? (
+                                <p className="chat-widget__action-cancelled">Đã hủy</p>
+                              ) : (
+                                <div className="chat-widget__action-buttons">
+                                  <Button
+                                    type="button"
+                                    loading={state.status === 'loading'}
+                                    disabled={isBatchRunning && state.status !== 'loading'}
+                                    onClick={() => handleConfirmAction(actionKey, action)}
+                                  >
+                                    {actionType === 'PLACE_ORDER' ? 'Đi tới thanh toán' : 'Xác nhận'}
+                                  </Button>
+                                  <button
+                                    type="button"
+                                    className="chat-widget__action-cancel"
+                                    disabled={state.status === 'loading' || isBatchRunning}
+                                    onClick={() => handleCancelAction(actionKey)}
+                                  >
+                                    Hủy
+                                  </button>
+                                </div>
+                              )}
+                              {state.status === 'error' && (
+                                <p role="alert" className="chat-widget__action-error">
+                                  {state.message}{' '}
+                                  {!user && !mockMode && <Link to="/login">Đăng nhập</Link>}
+                                </p>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )
+                })()}
+                {message.role === 'assistant' &&
+                  message.id === messages[messages.length - 1]?.id &&
+                  message.quickReplies?.length > 0 && (
+                    <div className="chat-widget__suggestions" aria-label="Gợi ý trả lời nhanh">
+                      {message.quickReplies.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          className="chat-widget__chip"
+                          disabled={isLoading}
+                          onClick={() => submitText(option)}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  )}
               </div>
             ))}
           </div>

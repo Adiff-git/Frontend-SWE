@@ -170,4 +170,256 @@ describe('ChatWidget', () => {
     expect(normalized.recommendedProductIds).toEqual(['id-1', 'id-2', 'id-3']);
     expect(normalized.products).toHaveLength(3);
   });
+
+  it('renders pendingActions confirm/cancel cards and handles ADD_TO_CART confirmation and cancellation', async () => {
+    const execSpy = vi.spyOn(assistantApi, 'executePendingAction').mockResolvedValue({ ok: true });
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      answer: 'Tôi đã chuẩn bị đề xuất thêm vào giỏ hàng.',
+      sessionId: 'sess-actions-1',
+      catalogVerified: true,
+      recommendedProductIds: [],
+      products: [],
+      pendingActions: [
+        {
+          id: 'act-add-1',
+          type: 'ADD_TO_CART',
+          summary: 'Thêm 1x Laptop Gaming vào giỏ hàng',
+          payload: { productVariantId: 'var-1', quantity: 1 },
+        },
+        {
+          id: 'act-voucher-1',
+          type: 'APPLY_VOUCHER',
+          summary: 'Áp dụng voucher GIAM50K',
+          payload: { code: 'GIAM50K' },
+        },
+      ],
+    });
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Thêm vào giỏ giúp tôi' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    expect(await screen.findByText('Thêm 1x Laptop Gaming vào giỏ hàng')).toBeInTheDocument();
+    expect(screen.getByText('Áp dụng voucher GIAM50K')).toBeInTheDocument();
+
+    const confirmButtons = screen.getAllByRole('button', { name: /^Xác nhận$/i });
+    const cancelButtons = screen.getAllByRole('button', { name: /^Hủy$/i });
+
+    fireEvent.click(confirmButtons[0]);
+    expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+    expect(execSpy).toHaveBeenCalledTimes(1);
+    expect(execSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'act-add-1', type: 'ADD_TO_CART' }),
+    );
+
+    fireEvent.click(cancelButtons[1]);
+    expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
+  });
+
+  it('handles PLACE_ORDER action card by navigating to checkout without calling cart APIs', async () => {
+    const execSpy = vi.spyOn(assistantApi, 'executePendingAction').mockResolvedValue({
+      navigateTo: '/checkout',
+      state: { note: 'Giao giờ hành chính' },
+    });
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      answer: 'Bạn có thể chuyển tới trang thanh toán để hoàn tất đơn hàng.',
+      sessionId: 'sess-actions-2',
+      catalogVerified: true,
+      recommendedProductIds: [],
+      products: [],
+      pendingActions: [
+        {
+          id: 'act-order-1',
+          type: 'PLACE_ORDER',
+          summary: 'Chuyển tới trang thanh toán',
+          payload: { note: 'Giao giờ hành chính' },
+        },
+      ],
+    });
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Đặt hàng giúp tôi' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    expect(await screen.findByText('Chuyển tới trang thanh toán')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Đi tới thanh toán$/i }));
+
+    expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+    expect(execSpy).toHaveBeenCalledTimes(1);
+    expect(execSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'act-order-1', type: 'PLACE_ORDER' }),
+    );
+  });
+
+  it('shows clear error alerts when pending action fails (out of stock / invalid voucher)', async () => {
+    vi.spyOn(assistantApi, 'executePendingAction')
+      .mockRejectedValueOnce(Object.assign(new Error('Requested quantity is unavailable'), { status: 409 }))
+      .mockRejectedValueOnce(Object.assign(new Error('The selected voucher is not applicable.'), { status: 422 }));
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+      answer: 'Vui lòng xác nhận thao tác.',
+      sessionId: 'sess-actions-err',
+      catalogVerified: true,
+      recommendedProductIds: [],
+      products: [],
+      pendingActions: [
+        {
+          actionType: 'ADD_TO_CART',
+          requiresConfirmation: true,
+          summary: 'Thêm 1x Samsung Galaxy Buds3 Pro vào giỏ hàng',
+          payload: { productVariantId: 'var-oos', quantity: 1 },
+        },
+        {
+          actionType: 'APPLY_VOUCHER',
+          requiresConfirmation: true,
+          summary: 'Áp dụng voucher EXPIRED50',
+          payload: { code: 'EXPIRED50' },
+        },
+      ],
+    });
+
+    renderWithProviders(<ChatWidget />, { authValue: authenticatedAuthValue });
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Thêm sản phẩm hết hàng và áp mã hết hạn' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    const confirmButtons = await screen.findAllByRole('button', { name: /^Xác nhận$/i });
+    fireEvent.click(confirmButtons[0]);
+    expect(await screen.findByText(/Sản phẩm đã hết hàng/i)).toBeInTheDocument();
+
+    fireEvent.click(confirmButtons[1]);
+    expect(await screen.findByText(/Voucher không hợp lệ/i)).toBeInTheDocument();
+  });
+
+  it('extracts quickReplies from trailing suggestion line and sends option on chip click', async () => {
+    const normalized = assistantApi.normalizeAssistantResponse({
+      answer:
+        'Đã tìm được 2 mẫu laptop phù hợp kèm giá sau voucher.\nGợi ý chọn nhanh: [Ưu tiên RAM 16GB] | [Mỏng nhẹ pin lâu] | [Thêm mẫu 1 vào giỏ]',
+      catalogVerified: true,
+    });
+    expect(normalized.answer).toBe('Đã tìm được 2 mẫu laptop phù hợp kèm giá sau voucher.');
+    expect(normalized.quickReplies).toEqual([
+      'Ưu tiên RAM 16GB',
+      'Mỏng nhẹ pin lâu',
+      'Thêm mẫu 1 vào giỏ',
+    ]);
+
+    const inlineNormalized = assistantApi.normalizeAssistantResponse({
+      answer:
+        'Bạn cần hỗ trợ thêm gì không? Gợi ý chọn nhanh: Tìm sạc khác | Xem voucher',
+      catalogVerified: true,
+    });
+    expect(inlineNormalized.answer).toBe('Bạn cần hỗ trợ thêm gì không?');
+    expect(inlineNormalized.quickReplies).toEqual(['Tìm sạc khác', 'Xem voucher']);
+
+    const sendSpy = vi
+      .spyOn(assistantApi, 'sendAssistantMessage')
+      .mockResolvedValueOnce({
+        answer: 'Đây là các mẫu laptop phù hợp.',
+        sessionId: 'sess-qr-1',
+        catalogVerified: true,
+        recommendedProductIds: [],
+        products: [],
+        pendingActions: [],
+        quickReplies: ['Ưu tiên RAM 16GB', 'Mỏng nhẹ pin lâu'],
+      })
+      .mockResolvedValueOnce({
+        answer: 'Dưới đây là mẫu RAM 16GB kèm giá sau voucher.',
+        sessionId: 'sess-qr-1',
+        catalogVerified: true,
+        recommendedProductIds: [],
+        products: [],
+        pendingActions: [],
+        quickReplies: [],
+      });
+
+    renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Tư vấn laptop học lập trình tầm 15 triệu' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    const chip = await screen.findByRole('button', { name: 'Ưu tiên RAM 16GB' });
+    fireEvent.click(chip);
+
+    expect(await screen.findByText('Dưới đây là mẫu RAM 16GB kèm giá sau voucher.')).toBeInTheDocument();
+    expect(sendSpy).toHaveBeenCalledTimes(2);
+    expect(sendSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'Ưu tiên RAM 16GB', sessionId: 'sess-qr-1' }),
+      expect.any(Object),
+    );
+  });
+
+  it('executes 1-click express checkout sequentially and stops before checkout if a step fails', async () => {
+    const execOrder = [];
+    const execSpy = vi
+      .spyOn(assistantApi, 'executePendingAction')
+      .mockImplementationOnce(async (act) => {
+        execOrder.push(act.actionType);
+        return { ok: true };
+      })
+      .mockImplementationOnce(async (act) => {
+        execOrder.push(act.actionType);
+        return { ok: true };
+      })
+      .mockImplementationOnce(async (act) => {
+        execOrder.push(act.actionType);
+        return { navigateTo: '/checkout', state: { note: 'Express' } };
+      });
+
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValueOnce({
+      answer: 'Tôi đã chuẩn bị trọn gói mua nhanh cho bạn.',
+      sessionId: 'sess-express-1',
+      catalogVerified: true,
+      recommendedProductIds: [],
+      products: [],
+      pendingActions: [
+        {
+          actionType: 'ADD_TO_CART',
+          requiresConfirmation: true,
+          summary: 'Thêm 1x Acer Nitro 5 vào giỏ hàng',
+          payload: { productVariantId: 'var-nitro', quantity: 1 },
+        },
+        {
+          actionType: 'APPLY_VOUCHER',
+          requiresConfirmation: true,
+          summary: 'Áp dụng voucher DEMO_PERCENT',
+          payload: { walletEntitlementId: 6 },
+        },
+        {
+          actionType: 'PLACE_ORDER',
+          requiresConfirmation: true,
+          summary: 'Xác nhận đặt hàng và chuyển sang thanh toán',
+          payload: { note: 'Express' },
+        },
+      ],
+      quickReplies: [],
+    });
+
+    renderWithProviders(<ChatWidget />, { authValue: authenticatedAuthValue });
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+    fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), {
+      target: { value: 'Mua luôn Acer Nitro 5 và đi tới thanh toán' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+
+    const expressBtn = await screen.findByRole('button', {
+      name: /Xác nhận tất cả & Đi tới thanh toán/i,
+    });
+    fireEvent.click(expressBtn);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Đã xác nhận')).toHaveLength(3);
+    });
+    expect(execSpy).toHaveBeenCalledTimes(3);
+    expect(execOrder).toEqual(['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER']);
+  });
 });

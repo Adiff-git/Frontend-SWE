@@ -4,6 +4,9 @@ import { getMockAssistantResponse } from './mockAssistant';
 export const MAX_CHAT_MESSAGE_LENGTH = 4000;
 export const MAX_CHAT_HISTORY_MESSAGES = 20;
 export const MAX_PRODUCT_CARDS = 3;
+export const MAX_PENDING_ACTIONS = 3;
+export const MAX_QUICK_REPLIES = 4;
+export const MAX_QUICK_REPLY_CHARS = 80;
 export const CHAT_TIMEOUT_MS = 40_000;
 
 export function isMockAssistantEnabled() {
@@ -28,6 +31,68 @@ export function normalizeAssistantProduct(item) {
   };
 }
 
+export function normalizePendingAction(item) {
+  if (!item || typeof item !== 'object') return null;
+  const actionType = item.actionType || item.action_type;
+  if (!['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER'].includes(actionType)) return null;
+  if (typeof item.summary !== 'string' || !item.summary.trim()) return null;
+  return {
+    actionType,
+    requiresConfirmation: true,
+    summary: item.summary.trim(),
+    payload: item.payload && typeof item.payload === 'object' ? item.payload : {},
+  };
+}
+
+const QUICK_REPLY_SUFFIX_RE =
+  /(?:^|(?<=[.?!…])\s+)(?:[-*]\s*)?(?:\*\*)?(?:gợi ý chọn nhanh|lựa chọn nhanh)(?:\*\*)?\s*:\s*(.+)$|(?:^|\s+)\[\[?\s*QUICK_REPLIES\s*:\s*(.+?)\s*\]?\]$/i;
+
+function parseQuickReplyItems(items) {
+  const options = [];
+  const seen = new Set();
+  for (const raw of items) {
+    if (typeof raw !== 'string') continue;
+    let cleaned = raw.trim().replace(/^\[+|\]+$/g, '').replace(/^["'“”]+|["'“”]+$/g, '').trim();
+    if (cleaned.startsWith('**') && cleaned.endsWith('**') && cleaned.length > 4) {
+      cleaned = cleaned.slice(2, -2).trim();
+    }
+    if (!cleaned || cleaned.length > MAX_QUICK_REPLY_CHARS) continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      options.push(cleaned);
+    }
+    if (options.length >= MAX_QUICK_REPLIES) break;
+  }
+  return options;
+}
+
+export function extractQuickRepliesFromAnswer(rawAnswer) {
+  if (typeof rawAnswer !== 'string') return { answer: '', quickReplies: [] };
+  const lines = rawAnswer.split(/\r?\n/);
+  let lastIdx = lines.length - 1;
+  while (lastIdx >= 0 && !lines[lastIdx].trim()) lastIdx -= 1;
+  if (lastIdx < 0) return { answer: rawAnswer, quickReplies: [] };
+
+  const lastLine = lines[lastIdx].trimEnd();
+  const match = lastLine.match(QUICK_REPLY_SUFFIX_RE);
+  if (!match || match.index === undefined) return { answer: rawAnswer, quickReplies: [] };
+
+  const payload = match[1] || match[2] || '';
+  const quickReplies = parseQuickReplyItems(payload.split('|'));
+  if (quickReplies.length === 0) return { answer: rawAnswer, quickReplies: [] };
+
+  const prefixOnLastLine = lastLine.slice(0, match.index).trimEnd();
+  const keptLines = prefixOnLastLine
+    ? [...lines.slice(0, lastIdx), prefixOnLastLine]
+    : lines.slice(0, lastIdx);
+  const stripped = keptLines.join('\n').trimEnd();
+  return {
+    answer: stripped || rawAnswer,
+    quickReplies,
+  };
+}
+
 export function normalizeAssistantResponse(data) {
   if (!data || typeof data !== 'object' || typeof data.answer !== 'string' || !data.answer.trim()) {
     throw new ApiError(502, 'Phản hồi từ trợ lý AI không hợp lệ.', { code: 'CONTRACT_MISMATCH' });
@@ -38,14 +103,44 @@ export function normalizeAssistantResponse(data) {
   const recommendedProductIds = Array.isArray(data.recommendedProductIds)
     ? data.recommendedProductIds.filter((id) => typeof id === 'string' && id.trim()).slice(0, MAX_PRODUCT_CARDS)
     : [];
+  const rawActions = data.pendingActions ?? data.pending_actions;
+  const pendingActions = Array.isArray(rawActions)
+    ? rawActions.map(normalizePendingAction).filter(Boolean).slice(0, MAX_PENDING_ACTIONS)
+    : [];
+  const extracted = extractQuickRepliesFromAnswer(data.answer);
+  const rawQuickReplies = data.quickReplies ?? data.quick_replies;
+  const explicitQuickReplies = Array.isArray(rawQuickReplies)
+    ? parseQuickReplyItems(rawQuickReplies)
+    : [];
+  const quickReplies =
+    explicitQuickReplies.length > 0 ? explicitQuickReplies : extracted.quickReplies;
   return {
     requestId: data.requestId ?? null,
     sessionId: data.sessionId ?? null,
-    answer: data.answer,
+    answer: extracted.answer,
     catalogVerified: Boolean(data.catalogVerified),
     recommendedProductIds,
     products,
+    pendingActions,
+    quickReplies,
   };
+}
+
+export async function executePendingAction(action, { useMock = isMockAssistantEnabled() } = {}) {
+  if (!action) throw new ApiError(400, 'Hành động không hợp lệ.');
+  if (action.actionType === 'PLACE_ORDER') {
+    return { navigateTo: '/checkout', state: action.payload };
+  }
+  if (useMock) {
+    return { ok: true, mocked: true };
+  }
+  if (action.actionType === 'ADD_TO_CART') {
+    return api.post('/api/me/cart/items', action.payload);
+  }
+  if (action.actionType === 'APPLY_VOUCHER') {
+    return api.put('/api/me/cart/voucher', action.payload);
+  }
+  throw new ApiError(400, 'Loại hành động không được hỗ trợ.');
 }
 
 export async function sendAssistantMessage(
