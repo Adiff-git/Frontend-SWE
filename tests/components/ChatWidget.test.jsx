@@ -422,4 +422,35 @@ describe('ChatWidget', () => {
     expect(execSpy).toHaveBeenCalledTimes(3);
     expect(execOrder).toEqual(['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER']);
   });
+
+  it('consumes SSE delta frames progressively and finalizes ChatResponse on done event', async () => {
+    const encoder = new TextEncoder();
+    const chunks = [
+      'event: delta\ndata: {"delta":"Xin chào, "}\n\n',
+      'event: delta\ndata: {"delta":"mẫu laptop này rất hợp.\\nGợi ý chọn nhanh: Xem chi tiết | Mua ngay"}\n\n',
+      'event: done\ndata: {"answer":"Xin chào, mẫu laptop này rất hợp.\\nGợi ý chọn nhanh: Xem chi tiết | Mua ngay","session_id":"sse-99","catalog_verified":true,"recommended_product_ids":["p-1"],"pending_actions":[],"quick_replies":["Xem chi tiết","Mua ngay"]}\n\n',
+    ];
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      },
+    });
+
+    const seenDeltas = [];
+    const finalResult = await assistantApi.consumeAssistantSseStream(stream, {
+      onDelta: (partial) => seenDeltas.push(partial),
+    });
+
+    expect(seenDeltas).toEqual([
+      'Xin chào, ',
+      'Xin chào, mẫu laptop này rất hợp.',
+    ]);
+    expect(finalResult.sessionId).toBe('sse-99');
+    expect(finalResult.catalogVerified).toBe(true);
+    expect(finalResult.answer).toBe('Xin chào, mẫu laptop này rất hợp.');
+    expect(finalResult.quickReplies).toEqual(['Xem chi tiết', 'Mua ngay']);
+  });
 });

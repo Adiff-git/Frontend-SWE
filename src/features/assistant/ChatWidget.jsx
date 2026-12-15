@@ -84,6 +84,7 @@ function ChatWidget() {
   const [sessionId, setSessionId] = useState(() => initialStored?.sessionId ?? null)
   const [draft, setDraft] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [streamingDraft, setStreamingDraft] = useState('')
   const [failedTurn, setFailedTurn] = useState(null)
   const [actionStates, setActionStates] = useState({})
   const [batchRunningId, setBatchRunningId] = useState(null)
@@ -126,6 +127,7 @@ function ChatWidget() {
     requestRef.current = null
     pendingRef.current = false
     setIsLoading(false)
+    setStreamingDraft('')
     setFailedTurn(null)
     setMessages([])
     setHistory([])
@@ -153,6 +155,7 @@ function ChatWidget() {
   async function requestResponse(turn, attempt = 0) {
     pendingRef.current = true
     setIsLoading(true)
+    setStreamingDraft('')
     setFailedTurn(null)
     const controller = new AbortController()
     requestRef.current = controller
@@ -166,7 +169,11 @@ function ChatWidget() {
           sessionId: turnSessionId,
           history: turnHistory,
         },
-        { signal: controller.signal, attempt },
+        {
+          signal: controller.signal,
+          attempt,
+          onDelta: (partialText) => setStreamingDraft(partialText),
+        },
       )
 
       const response = {
@@ -200,6 +207,7 @@ function ChatWidget() {
       if (!controller.signal.aborted) {
         pendingRef.current = false
         setIsLoading(false)
+        setStreamingDraft('')
         requestRef.current = null
       }
     }
@@ -364,7 +372,7 @@ function ChatWidget() {
     if (isOpen && pinnedRef.current && messagesRef.current) {
       messagesRef.current.scrollTop = messagesRef.current.scrollHeight
     }
-  }, [isOpen, messages, isLoading, failedTurn])
+  }, [isOpen, messages, isLoading, streamingDraft, failedTurn])
 
   function closeWidget() {
     pinnedRef.current = true
@@ -695,10 +703,21 @@ function ChatWidget() {
                   )}
               </div>
             ))}
+            {isLoading && streamingDraft && (
+              <div className="chat-widget__message chat-widget__message--assistant">
+                <div className="chat-widget__message-head">
+                  <p className="chat-widget__sender">Trợ lý Chạm Tech</p>
+                  <span className="chat-widget__verified-badge chat-widget__verified-badge--no">
+                    Đang trả lời…
+                  </span>
+                </div>
+                <div className="chat-widget__content">{renderFormattedMessage(streamingDraft)}</div>
+              </div>
+            )}
           </div>
 
           <p role="status" className="chat-widget__status">
-            {isLoading ? 'Đang tìm kiếm và tổng hợp tư vấn…' : ''}
+            {isLoading && !streamingDraft ? 'Đang tìm kiếm và tổng hợp tư vấn…' : ''}
           </p>
 
           {failedTurn && (

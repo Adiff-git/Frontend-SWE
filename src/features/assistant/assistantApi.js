@@ -1,4 +1,5 @@
-import { api, ApiError } from '../../api/client';
+import { api, ApiError, assertSession, BASE_URL, refreshSession } from '../../api/client';
+import { tokens } from '../../api/tokenStore';
 import { getMockAssistantResponse } from './mockAssistant';
 
 export const MAX_CHAT_MESSAGE_LENGTH = 4000;
@@ -143,13 +144,139 @@ export async function executePendingAction(action, { useMock = isMockAssistantEn
   throw new ApiError(400, 'Loại hành động không được hỗ trợ.');
 }
 
+export async function consumeAssistantSseStream(stream, { onDelta } = {}) {
+  if (!stream || typeof stream.getReader !== 'function') {
+    throw new ApiError(502, 'Luồng phản hồi từ trợ lý AI không hợp lệ.', { code: 'CONTRACT_MISMATCH' });
+  }
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let accumulated = '';
+  let finalPayload = null;
+
+  function processFrame(rawBlock) {
+    const block = rawBlock.trim();
+    if (!block) return;
+    let eventName = 'message';
+    const dataLines = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith(':')) continue;
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join('\n');
+    if (rawData === '[DONE]') return;
+    let parsed;
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      throw new ApiError(502, 'Phản hồi luồng từ trợ lý AI không hợp lệ.', { code: 'CONTRACT_MISMATCH' });
+    }
+    if (eventName === 'delta' && typeof parsed?.delta === 'string') {
+      accumulated += parsed.delta;
+      if (typeof onDelta === 'function') {
+        onDelta(extractQuickRepliesFromAnswer(accumulated).answer);
+      }
+    } else if (eventName === 'done') {
+      finalPayload = parsed;
+    } else if (eventName === 'error') {
+      throw new ApiError(503, parsed?.detail || 'Không thể kết nối trợ lý AI. Vui lòng thử lại.', parsed);
+    }
+  }
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() ?? '';
+      for (const frame of parts) {
+        processFrame(frame);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      processFrame(buffer);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+
+  if (finalPayload) {
+    return normalizeAssistantResponse({
+      ...finalPayload,
+      sessionId: finalPayload.sessionId ?? finalPayload.session_id ?? null,
+      catalogVerified: finalPayload.catalogVerified ?? finalPayload.catalog_verified ?? false,
+      recommendedProductIds:
+        finalPayload.recommendedProductIds ?? finalPayload.recommended_product_ids ?? [],
+    });
+  }
+  if (accumulated.trim()) {
+    return normalizeAssistantResponse({ answer: accumulated, catalogVerified: false });
+  }
+  throw new ApiError(502, 'Phản hồi từ trợ lý AI không hợp lệ.', { code: 'CONTRACT_MISMATCH' });
+}
+
+async function fetchChatWithOptionalStream(payload, { signal, onDelta }) {
+  const base =
+    BASE_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8080');
+  const url = new URL('/api/chat', base);
+  const generation = tokens.getGeneration();
+
+  async function doFetch() {
+    const token = tokens.getAccess();
+    try {
+      return await fetch(url, {
+        method: 'POST',
+        signal,
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream, application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      throw new ApiError(0, 'Network error. Please check your connection.', null);
+    }
+  }
+
+  let res = await doFetch();
+  assertSession(generation);
+  if (res.status === 401 && tokens.hasSession()) {
+    await refreshSession();
+    assertSession(generation);
+    res = await doFetch();
+  }
+  const contentType = res.headers.get('content-type') || '';
+  if (res.ok && contentType.includes('text/event-stream') && res.body) {
+    return consumeAssistantSseStream(res.body, { onDelta });
+  }
+  const data = await res.json().catch(() => null);
+  assertSession(generation);
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.detail ?? data?.message ?? res.statusText, data);
+  }
+  return normalizeAssistantResponse(data);
+}
+
 export async function sendAssistantMessage(
   { message, sessionId = null, history = [] },
-  { signal, attempt = 0, useMock = isMockAssistantEnabled() } = {},
+  { signal, attempt = 0, useMock = isMockAssistantEnabled(), onDelta } = {},
 ) {
   if (useMock) {
     const mockData = await getMockAssistantResponse(message, { signal, attempt, sessionId });
-    return normalizeAssistantResponse(mockData);
+    const normalized = normalizeAssistantResponse(mockData);
+    if (typeof onDelta === 'function') onDelta(normalized.answer);
+    return normalized;
   }
 
   const timeoutController = new AbortController();
@@ -172,6 +299,12 @@ export async function sendAssistantMessage(
       sessionId,
       history: history.slice(-MAX_CHAT_HISTORY_MESSAGES),
     };
+    if (typeof onDelta === 'function' && typeof fetch === 'function') {
+      return await fetchChatWithOptionalStream(payload, {
+        signal: timeoutController.signal,
+        onDelta,
+      });
+    }
     const data = await api.post('/api/chat', payload, { signal: timeoutController.signal });
     return normalizeAssistantResponse(data);
   } catch (error) {
