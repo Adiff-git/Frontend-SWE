@@ -18,6 +18,7 @@ import MyReviewsScreen from './features/customer/reviews/MyReviewsScreen';
 import AddressesPage from './pages/Customer/AddressesPage';
 import CartPage from './pages/Customer/CartPage';
 import useCartCount from './features/customer/cart/useCartCount';
+import PaymentReturnPage from './features/customer/checkout/PaymentReturnPage';
 import CheckoutPage from './pages/Customer/CheckoutPage';
 import ConfirmationPage from './pages/Customer/OrderConfirmationPage';
 import NotFoundPage from './pages/Customer/NotFoundPage';
@@ -69,6 +70,9 @@ function App({ googleCallback }) {
               <Route path="/profile/reviews" element={<MyReviewsScreen />} />
               <Route path="/profile/addresses" element={<AddressesPage />} />
             </Route>
+            <Route path="/checkout/return" element={<PaymentReturnPage />} />
+            <Route path="/checkout/payment/return" element={<PaymentReturnPage />} />
+            <Route path="/checkout/payments/:paymentId" element={<PaymentReturnPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/orders/:orderId/confirmation" element={<ConfirmationPage />} />
             <Route path="/orders/:orderId" element={<ConfirmationPage detail />} />

@@ -1,4 +1,7 @@
 .checkout-payment__header { margin-bottom: 20px; }
+.checkout-points { display: grid; gap: 8px; margin-top: 20px; }
+.checkout-points input { padding: 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; font: inherit; }
+.checkout-points small { color: var(--color-text-secondary); }
 .checkout-payment__header h2 svg { color: var(--color-text); }
 .checkout-payment__option { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 16px; border-radius: 12px; background: var(--color-surface-subtle); cursor: pointer; }
 .checkout-payment__option + .checkout-payment__option { margin-top: 10px; }

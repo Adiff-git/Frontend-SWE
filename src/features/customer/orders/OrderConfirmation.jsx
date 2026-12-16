@@ -83,7 +83,7 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
         <p>Mã đơn hàng: <strong>{order.orderNumber}</strong></p>
         <p>Đặt ngày {orderDate(order.placedAt)} · {statusLabels[order.status]}</p>
         {order.cancellationReason && <p>Lý do hủy: {order.cancellationReason}</p>}
-        {method && <p>{method.name}</p>}
+        {(method || order.payment) && <p>{method?.name ?? order.payment.method}</p>}
       </header>
 
       {skippedItems.length > 0 && <p className="order-confirmation__warning" role="status">
@@ -125,6 +125,11 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
             <dt>Voucher {order.voucher?.code}</dt><dd>-{money(order.voucherDiscount.amount)}</dd>
           </div>}
           <div className="order-confirmation__grand"><dt>Tổng thanh toán</dt><dd>{money(order.payableTotal.amount)}</dd></div>
+          {order.payment && <>
+            {order.payment.pointsUsedVnd > 0 && <div><dt>Điểm đã dùng</dt><dd>{money(order.payment.pointsUsedVnd)}</dd></div>}
+            <div><dt>{({ PAID: "Đã thanh toán", UNPAID: "Chưa thanh toán", VOID: "Đã hủy", REFUNDED: "Đã hoàn tiền" })[order.payment.status]} ({order.payment.method})</dt>
+              <dd>{money(order.payment.amountVnd)}</dd></div>
+          </>}
         </dl>
       </section>
 

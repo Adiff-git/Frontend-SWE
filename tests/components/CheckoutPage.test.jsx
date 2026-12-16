@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CheckoutPage from '../../src/features/customer/checkout/CheckoutPage.jsx';
+import PaymentReturnPage from '../../src/features/customer/checkout/PaymentReturnPage.jsx';
+import { getPayment, verifyReturn } from '../../src/features/customer/checkout/checkoutApi.js';
+import { paymentLink } from '../../src/features/customer/checkout/paymentLink.js';
 import { getCart, listPaymentMethods, placeOrder } from '../../src/features/customer/checkout/checkoutApi.js';
 
 vi.mock('../../src/api/addresses.js', () => ({
@@ -10,6 +13,10 @@ vi.mock('../../src/api/addresses.js', () => ({
 }));
 
 vi.mock('../../src/features/customer/checkout/checkoutApi.js', () => ({
+  getStore: async () => ({ shippingFee: 30000 }),
+  getPayment: vi.fn(),
+  verifyReturn: vi.fn(),
+  getPoints: async () => ({ balanceVnd: 120000 }),
   getCart: vi.fn(async () => ({
     selectedSubtotal: { amount: '100000' },
     voucherDiscount: { amount: '10000' },
@@ -23,6 +30,91 @@ vi.mock('../../src/features/customer/checkout/checkoutApi.js', () => ({
   listVouchers: async () => ({ items: [] }),
   placeOrder: vi.fn(),
 }));
+
+it('checks the VNPAY cash minimum after points and opens a resumable session', async () => {
+  const user = userEvent.setup();
+  listPaymentMethods.mockResolvedValueOnce([{ id: 3, code: 'VNPAY' }]);
+  placeOrder.mockResolvedValueOnce({ paymentId: 7, status: 'RECONCILING' });
+  render(<MemoryRouter><Routes>
+    <Route path="/" element={<CheckoutPage />} />
+    <Route path="/checkout/payments/7" element={<p>Session</p>} />
+  </Routes></MemoryRouter>);
+  const input = await screen.findByLabelText(/Dùng điểm/);
+  await user.type(input, '115001');
+  const pay = screen.getByRole('button', { name: /THANH TOÁN VNPAY/ });
+  expect(pay).toBeDisabled();
+  await user.clear(input);
+  await user.type(input, '115000');
+  expect(pay).toHaveTextContent('5.000₫');
+  await user.click(pay);
+  expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ pointsToUse: 115000, paymentMethodId: 3 }));
+  expect(await screen.findByText('Session')).toBeVisible();
+});
+
+function renderReturn() {
+  render(<MemoryRouter initialEntries={['/checkout/return?vnp_TxnRef=abc']}>
+    <Routes>
+      <Route path="/checkout/return" element={<PaymentReturnPage />} />
+      <Route path="/checkout/payments/:paymentId" element={<PaymentReturnPage />} />
+      <Route path="/orders/42/confirmation" element={<p>Success</p>} />
+    </Routes>
+  </MemoryRouter>);
+}
+
+it('requires verification before following a callback payment ID', async () => {
+  verifyReturn.mockResolvedValueOnce({ verified: false, paymentId: 7 });
+  getPayment.mockClear();
+  renderReturn();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Không thể xác minh');
+  expect(getPayment).not.toHaveBeenCalled();
+});
+
+it('uses authenticated status even if the return reports success', async () => {
+  verifyReturn.mockResolvedValueOnce({ verified: true, paymentId: 7, status: 'ORDER_CREATED' });
+  getPayment.mockResolvedValueOnce({ paymentId: 7, status: 'RECONCILING', amountVnd: 5000 })
+    .mockResolvedValueOnce({ paymentId: 7, status: 'ORDER_CREATED', orderId: 42 });
+  renderReturn();
+  expect(await screen.findByText(/Đang đối soát/)).toBeVisible();
+  expect(verifyReturn).toHaveBeenLastCalledWith('?vnp_TxnRef=abc');
+  expect(getPayment).toHaveBeenLastCalledWith('7');
+  await userEvent.click(screen.getByText('Kiểm tra lại'));
+  expect(await screen.findByText('Success')).toBeVisible();
+});
+
+it.each([
+  ['FAILED', /không thành công/],
+  ['EXPIRED', /đã hết hạn/],
+  ['PAYMENT_REVIEW', /đang được kiểm tra/],
+  ['RECOVERY_CREDITED', /Khoản hoàn/],
+])('shows %s without treating it as an order', async (status, message) => {
+  verifyReturn.mockResolvedValueOnce({ verified: true, paymentId: 7 });
+  getPayment.mockResolvedValueOnce({ paymentId: 7, status, amountVnd: 5000 });
+  renderReturn();
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.queryByText('Success')).toBeNull();
+});
+
+it('allows points on COD and rejects balances above the order total', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  const input = await screen.findByLabelText(/Dùng điểm/);
+  await user.type(input, '120001');
+  const submit = screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ });
+  expect(submit).toBeDisabled();
+  await user.clear(input);
+  await user.type(input, '10000');
+  expect(submit).toHaveTextContent('110.000₫');
+  await user.click(submit);
+  expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ pointsToUse: 10000, paymentMethodId: 1 }));
+});
+
+it('offers only unexpired HTTPS payment links while awaiting payment', () => {
+  const session = { status: 'AWAITING_PAYMENT', paymentUrl: 'https://example.com/pay', expiresAt: '2099-01-01T00:00:00Z' };
+  expect(paymentLink(session)).toBe(session.paymentUrl);
+  expect(paymentLink({ ...session, status: 'FAILED' })).toBeNull();
+  expect(paymentLink({ ...session, paymentUrl: 'javascript:void(0)' })).toBeNull();
+  expect(paymentLink({ ...session, expiresAt: '2000-01-01T00:00:00Z' })).toBeNull();
+});
 
 it('keeps the delivery note editable and trims it on submission', async () => {
   const user = userEvent.setup();
