@@ -14,6 +14,9 @@ import {
   money,
   ORDER_STATUS_LABELS,
   ORDER_STATUS_TONES,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_STATUS_LABELS,
+  PAYMENT_STATUS_TONES,
 } from '../adminErrors';
 import { AdminTable, Alert, Badge, Empty, PageHeading, Pagination, Panel } from '../shared';
 import { useListState, useUrlSyncedInput } from '../useListState';
@@ -96,14 +99,19 @@ function LiveOrderDetail({ orderId }) {
     );
   }
 
-  const { canComplete, canCancel } = getOrderAllowedActions(order.status);
+  const payment = order.payment || null;
+  const paymentMethod = payment?.method || null;
+  const { canComplete, canCancel, requiresCancellationRequest } = getOrderAllowedActions(
+    order.status,
+    paymentMethod,
+  );
 
   const handleSubmitStatus = (e) => {
     e.preventDefault();
     if (actionType === 'CANCELLED') {
       const trimmed = reason.trim();
-      if ([...trimmed].length > 500) {
-        setFormError('Lý do hủy không được vượt quá 500 ký tự.');
+      if ([...trimmed].length > 500 || trimmed.includes('\u0000')) {
+        setFormError('Lý do hủy tối đa 500 ký tự và không chứa ký tự điều khiển.');
         return;
       }
       statusMutation.mutate({ status: 'CANCELLED', cancelReason: trimmed });
@@ -135,6 +143,12 @@ function LiveOrderDetail({ orderId }) {
         <Badge tone={ORDER_STATUS_TONES[order.status] || 'neutral'}>
           {ORDER_STATUS_LABELS[order.status] || order.status}
         </Badge>
+        {payment?.status && (
+          <Badge tone={PAYMENT_STATUS_TONES[payment.status] || 'neutral'}>
+            {PAYMENT_METHOD_LABELS[payment.method] || payment.method || 'Thanh toán'} ·{' '}
+            {PAYMENT_STATUS_LABELS[payment.status] || payment.status}
+          </Badge>
+        )}
         {order.completedAt && (
           <Badge tone="success">Hoàn tất: {formatDateTime(order.completedAt)}</Badge>
         )}
@@ -190,7 +204,11 @@ function LiveOrderDetail({ orderId }) {
                   Giảm giá voucher
                   {order.voucher?.code ? ` (${order.voucher.code})` : ''}
                 </dt>
-                <dd>-{money(order.voucherDiscount?.amount)}</dd>
+                <dd>
+                  {Number(order.voucherDiscount?.amount || 0) > 0
+                    ? `-${money(order.voucherDiscount?.amount)}`
+                    : money(0)}
+                </dd>
               </div>
               <div>
                 <dt>Phí vận chuyển</dt>
@@ -200,6 +218,20 @@ function LiveOrderDetail({ orderId }) {
                 <dt>Tổng thanh toán</dt>
                 <dd><strong>{money(order.payableTotal?.amount)}</strong></dd>
               </div>
+              {Number(order.pointsUsedVnd || 0) > 0 && (
+                <>
+                  <div>
+                    <dt>Điểm đã sử dụng</dt>
+                    <dd>-{money(order.pointsUsedVnd)}</dd>
+                  </div>
+                  {order.cashPayableVnd != null && (
+                    <div>
+                      <dt>Thanh toán tiền mặt / cổng thanh toán</dt>
+                      <dd><strong>{money(order.cashPayableVnd)}</strong></dd>
+                    </div>
+                  )}
+                </>
+              )}
             </dl>
           </Panel>
 
@@ -262,12 +294,67 @@ function LiveOrderDetail({ orderId }) {
             )}
           </Panel>
 
+          {payment && (
+            <Panel title="Thông tin thanh toán">
+              <dl className="admin-key-values">
+                <div>
+                  <dt>Phương thức</dt>
+                  <dd><strong>{PAYMENT_METHOD_LABELS[payment.method] || payment.method || '—'}</strong></dd>
+                </div>
+                <div>
+                  <dt>Trạng thái thanh toán</dt>
+                  <dd>
+                    <Badge tone={PAYMENT_STATUS_TONES[payment.status] || 'neutral'}>
+                      {PAYMENT_STATUS_LABELS[payment.status] || payment.status}
+                    </Badge>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Phần tiền mặt / cổng thanh toán</dt>
+                  <dd>{money(payment.amountVnd)}</dd>
+                </div>
+                {Number(payment.pointsUsedVnd || 0) > 0 && (
+                  <div>
+                    <dt>Phần thanh toán bằng điểm</dt>
+                    <dd>{money(payment.pointsUsedVnd)}</dd>
+                  </div>
+                )}
+                {payment.paidAt && (
+                  <div>
+                    <dt>Thời điểm thanh toán</dt>
+                    <dd>{formatDateTime(payment.paidAt)}</dd>
+                  </div>
+                )}
+                {payment.refundedAt && (
+                  <div>
+                    <dt>Thời điểm hoàn tiền</dt>
+                    <dd>{formatDateTime(payment.refundedAt)}</dd>
+                  </div>
+                )}
+                {payment.paymentId != null && (
+                  <div>
+                    <dt>Phiên thanh toán</dt>
+                    <dd>#{payment.paymentId}</dd>
+                  </div>
+                )}
+                {payment.confirmedBy != null && (
+                  <div>
+                    <dt>Admin xác nhận thu COD</dt>
+                    <dd>Quản trị viên #{payment.confirmedBy}</dd>
+                  </div>
+                )}
+              </dl>
+            </Panel>
+          )}
+
           <Panel title="Xử lý đơn hàng">
             {canComplete || canCancel ? (
               <div className="admin-form">
                 <p className="admin-helper">
                   {canComplete
-                    ? 'Đơn hàng đang giao có thể được xác nhận hoàn tất.'
+                    ? paymentMethod === 'COD'
+                      ? 'Xác nhận hoàn tất đơn COD đang giao sẽ đồng thời ghi nhận đã thu tiền mặt.'
+                      : 'Đơn hàng đang giao có thể được xác nhận hoàn tất.'
                     : 'Đơn hàng chờ xác nhận / đã xác nhận có thể được hủy nếu cần.'}
                 </p>
                 <div className="admin-actions">
@@ -300,6 +387,15 @@ function LiveOrderDetail({ orderId }) {
                   )}
                 </div>
               </div>
+            ) : requiresCancellationRequest ? (
+              <div className="admin-form">
+                <p className="admin-helper">
+                  Đơn hàng thanh toán qua <strong>VNPay</strong> không thể hủy trực tiếp tại đây. Việc hủy và hoàn tiền vào ví điểm chỉ thực hiện qua quy trình phê duyệt yêu cầu hủy đơn.
+                </p>
+                <Link className="admin-link-button admin-link-button--outline" to="/admin/cancellation-requests">
+                  Mở danh sách yêu cầu hủy VNPAY
+                </Link>
+              </div>
             ) : (
               <p className="admin-helper">
                 Đơn hàng đang ở trạng thái kết thúc ({ORDER_STATUS_LABELS[order.status] || order.status}).
@@ -326,23 +422,37 @@ function LiveOrderDetail({ orderId }) {
             <p>
               Xác nhận chuyển đơn hàng <strong>{order.orderNumber}</strong> sang trạng thái{' '}
               <strong>Hoàn tất</strong>?
+              {paymentMethod === 'COD' && payment?.status === 'UNPAID'
+                ? ' Hệ thống sẽ đồng thời đánh dấu thanh toán COD là Đã thanh toán và ghi nhận mã quản trị viên thu tiền.'
+                : ''}
             </p>
           ) : (
             <FormField
               as="textarea"
               label="Lý do hủy (tùy chọn)"
               placeholder="Nhập lý do hủy đơn (tối đa 500 ký tự)…"
+              maxLength={500}
               value={reason}
               onChange={(e) => {
                 setReason(e.target.value);
                 setFormError('');
+                if (statusMutation.error) statusMutation.reset();
               }}
               rows={3}
             />
           )}
 
           {formError && <Alert>{formError}</Alert>}
-          {statusMutation.error && <AdminErrorAlert error={statusMutation.error} />}
+          {statusMutation.error && (
+            <AdminErrorAlert
+              error={statusMutation.error}
+              onRetry={() => {
+                statusMutation.reset();
+                detailQuery.refetch();
+              }}
+              retryLabel="Tải lại đơn hàng"
+            />
+          )}
 
           <div className="admin-dialog-actions">
             <Button
@@ -397,10 +507,14 @@ export default function LiveOrdersScreen() {
 
   const invalidOrderNumber =
     Boolean(orderNumber) && (orderNumber.length > 128 || orderNumber.includes('\u0000'));
-  const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
-  const fromIso = !invalidDateRange ? dateInputToUtcStart(fromDate) : null;
-  const toIso = !invalidDateRange ? dateInputToUtcEndExclusive(toDate) : null;
-  const invalidDateInput = Boolean((fromDate && !fromIso) || (toDate && !toIso));
+  const rawFromIso = dateInputToUtcStart(fromDate);
+  const rawToIso = dateInputToUtcEndExclusive(toDate);
+  const invalidDateInput = Boolean((fromDate && !rawFromIso) || (toDate && !rawToIso));
+  const invalidDateRange = Boolean(
+    !invalidDateInput && rawFromIso && rawToIso && rawFromIso >= rawToIso,
+  );
+  const fromIso = !invalidDateInput && !invalidDateRange ? rawFromIso : null;
+  const toIso = !invalidDateInput && !invalidDateRange ? rawToIso : null;
   const hasPageError = invalidPage || invalidOffset;
   const hasValidationError = invalidDateRange || invalidDateInput || invalidOrderNumber || hasPageError;
 
@@ -443,6 +557,9 @@ export default function LiveOrdersScreen() {
   return (
     <>
       <PageHeading title="Quản lý đơn hàng">
+        <Link className="admin-link-button admin-link-button--outline" to="/admin/cancellation-requests">
+          Yêu cầu hủy VNPAY
+        </Link>
         <Button
           size="compact"
           emphasis="outline"
@@ -476,7 +593,7 @@ export default function LiveOrdersScreen() {
 
       <Panel
         title="Danh sách đơn hàng"
-        actions={<Badge tone="brand">{totalElements} đơn hàng</Badge>}
+        actions={!hasValidationError ? <Badge tone="brand">{totalElements} đơn hàng</Badge> : null}
       >
         <div className="admin-toolbar">
           <input
@@ -546,7 +663,7 @@ export default function LiveOrdersScreen() {
           </Alert>
         )}
 
-        {listQuery.error && (
+        {!hasValidationError && listQuery.error && (
           <AdminErrorAlert
             error={listQuery.error}
             onReload={() => listQuery.refetch()}
@@ -601,7 +718,7 @@ export default function LiveOrdersScreen() {
                   <td>
                     {order.customer?.id ? (
                       <Link className="admin-text-link" to={`/admin/customers/${order.customer.id}`}>
-                        {order.customer.displayName}
+                        {order.customer.displayName || `Khách hàng #${order.customer.id}`}
                       </Link>
                     ) : (
                       order.customer?.displayName || '—'
