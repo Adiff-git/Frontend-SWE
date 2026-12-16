@@ -1,5 +1,6 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
+import { isLiveAdminEnabled } from '../features/customer/auth/navigation';
 import Button from './Button';
 import './ProtectedRoute.css';
 
@@ -38,8 +39,11 @@ export default function ProtectedRoute() {
               : error?.message || 'Không thể xác thực phiên làm việc. Vui lòng kiểm tra lại kết nối.'}
           </p>
           <div className="route-guard__actions">
+            {isForbidden && isLiveAdminEnabled() && (
+              <Link className="admin-link-button" to="/admin">Vào trang quản trị</Link>
+            )}
             {!isForbidden && <Button onClick={retryBootstrap}>Thử lại</Button>}
-            <Button variant="secondary" onClick={logout}>Đăng xuất</Button>
+            <Button emphasis="outline" onClick={logout}>Đăng xuất</Button>
           </div>
         </div>
       </div>
