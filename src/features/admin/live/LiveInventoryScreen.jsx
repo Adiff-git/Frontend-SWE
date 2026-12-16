@@ -10,6 +10,8 @@ import { useListState, useUrlSyncedInput } from '../useListState';
 import { AdminErrorAlert } from './LiveShared';
 import LiveStockDialog from './LiveStockDialog';
 
+const ALLOWED_INVENTORY_STATUSES = new Set(['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'ARCHIVED']);
+
 const STOCK_TONES = {
   IN_STOCK: 'success',
   OUT_OF_STOCK: 'warning',
@@ -29,7 +31,8 @@ export default function LiveInventoryScreen() {
   const [historySize, setHistorySize] = useState(10);
 
   const q = params.get('q') || '';
-  const status = params.get('status') || '';
+  const rawStatus = params.get('status') || '';
+  const status = ALLOWED_INVENTORY_STATUSES.has(rawStatus) ? rawStatus : '';
 
   const search = useUrlSyncedInput(
     q,
