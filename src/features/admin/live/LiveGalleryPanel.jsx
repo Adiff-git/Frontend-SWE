@@ -35,14 +35,16 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
     setUploadError('');
   };
 
+  const isArchived = product.status === 'ARCHIVED';
+  const isPublished = product.status === 'PUBLISHED';
+
   const attachMutation = useMutation({
-    mutationFn: ({ imageId, text, isPrimary }) =>
+    mutationFn: ({ imageId, text }) =>
       attachAdminProductImage(product.id, {
         expectedVersion: product.version,
         expectedTaxonomyVersion: product.taxonomyVersion,
         imageId,
         altText: text,
-        isPrimary,
       }),
     onSuccess: () => {
       setPendingUpload(null);
@@ -60,7 +62,6 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
         imageId: uploaded.imageId,
         imageUrl: uploaded.imageUrl,
         text,
-        isPrimary: images.length === 0,
       };
     },
     onSuccess: (uploaded) => {
@@ -116,6 +117,12 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
   };
 
   const isUploadingOrAttaching = uploadMutation.isPending || attachMutation.isPending;
+  const isGalleryBusy =
+    isUploadingOrAttaching ||
+    primaryMutation.isPending ||
+    reorderMutation.isPending ||
+    removeMutation.isPending;
+  const atImageLimit = images.length >= 10;
 
   const activeError =
     uploadError ||
@@ -126,13 +133,18 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
     removeMutation.error;
 
   return (
-    <Panel title="Hình ảnh sản phẩm" description="JPG, PNG, WebP (upload qua /api/image-uploads rồi gắn vào sản phẩm)">
+    <Panel title="Hình ảnh sản phẩm" description="JPG, PNG, WebP (tối đa 10 ảnh, ≤ 10 MiB/ảnh)">
       <div className="admin-form" style={{ marginBottom: 16 }}>
+        {isArchived && (
+          <Alert>
+            Sản phẩm đang ở trạng thái <strong>Đã lưu trữ</strong>. Khôi phục sản phẩm trước khi thay đổi thư viện ảnh.
+          </Alert>
+        )}
         <FormField
           label="Mô tả ảnh (altText)"
           placeholder={`Mặc định theo tên tệp hoặc "${product.name}"`}
           value={altText}
-          disabled={isUploadingOrAttaching}
+          disabled={isGalleryBusy || isArchived}
           onChange={(e) => setAltText(e.target.value)}
         />
         <label className="admin-upload">
@@ -140,27 +152,42 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
             ? 'Đang tải ảnh lên…'
             : attachMutation.isPending
               ? 'Đang gắn ảnh vào sản phẩm…'
-              : 'Chọn ảnh để tải lên và gắn'}
+              : atImageLimit
+                ? 'Đã đạt tối đa 10 ảnh'
+                : 'Chọn ảnh để tải lên và gắn'}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            disabled={isUploadingOrAttaching}
+            disabled={isGalleryBusy || isArchived || atImageLimit}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (!file) return;
               resetMutations();
+              if (isArchived) {
+                setUploadError('Không thể tải ảnh cho sản phẩm đã lưu trữ.');
+                return;
+              }
+              if (images.length >= 10) {
+                setUploadError('Mỗi sản phẩm tối đa 10 ảnh. Hãy gỡ bớt ảnh trước khi thêm.');
+                return;
+              }
               if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
                 setUploadError('Chỉ hỗ trợ định dạng ảnh JPG, PNG hoặc WebP.');
                 return;
               }
+              if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+                setUploadError('Kích thước ảnh phải từ 1 byte đến tối đa 10 MiB.');
+                return;
+              }
+              setPendingUpload(null);
               const text = altText.trim() || file.name.replace(/\.[^.]+$/, '').trim() || product.name;
               uploadMutation.mutate({ file, text });
             }}
           />
         </label>
 
-        {pendingUpload && !attachMutation.isPending && (
+        {pendingUpload && !isGalleryBusy && !isArchived && (
           <Alert>
             <div>
               <strong>Ảnh đã tải lên ({pendingUpload.imageId}) nhưng chưa được gắn vào sản phẩm.</strong>
@@ -171,11 +198,12 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
                 <Button
                   type="button"
                   size="compact"
+                  disabled={atImageLimit}
                   onClick={() => {
                     attachMutation.reset();
                     attachMutation.mutate({
                       ...pendingUpload,
-                      isPrimary: images.length === 0,
+                      text: altText.trim() || pendingUpload.text,
                     });
                   }}
                 >
@@ -214,7 +242,7 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
                 <button
                   type="button"
                   className="admin-text-link"
-                  disabled={primaryMutation.isPending}
+                  disabled={isGalleryBusy || isArchived}
                   onClick={() => {
                     resetMutations();
                     primaryMutation.mutate(img.id);
@@ -226,21 +254,26 @@ export default function LiveGalleryPanel({ product, onUpdated, onReloadProduct }
               <div className="admin-actions">
                 <button
                   type="button"
-                  disabled={index === 0 || reorderMutation.isPending}
+                  disabled={index === 0 || isGalleryBusy || isArchived}
                   onClick={() => move(index, -1)}
                 >
                   Đưa lên
                 </button>
                 <button
                   type="button"
-                  disabled={index === images.length - 1 || reorderMutation.isPending}
+                  disabled={index === images.length - 1 || isGalleryBusy || isArchived}
                   onClick={() => move(index, 1)}
                 >
                   Đưa xuống
                 </button>
                 <button
                   type="button"
-                  disabled={removeMutation.isPending}
+                  disabled={isGalleryBusy || isArchived || (isPublished && images.length <= 1)}
+                  title={
+                    isPublished && images.length <= 1
+                      ? 'Sản phẩm đang bán phải giữ lại ít nhất 1 ảnh.'
+                      : undefined
+                  }
                   onClick={() => {
                     resetMutations();
                     removeMutation.mutate(img);
