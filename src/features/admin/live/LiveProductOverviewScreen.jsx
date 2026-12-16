@@ -31,17 +31,21 @@ function buildPresetWindow(preset, anchorIso) {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
+const VALID_PRESETS = new Set(['7', '30', '90', 'custom']);
+
 export default function LiveProductOverviewScreen() {
   const { generation } = useAuth();
   const location = useLocation();
-  const { params, update, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
+  const { params, update, updateMany, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
     maxOffset: 10_000,
   });
 
-  const [preset, setPreset] = useState('30');
   const [anchorIso, setAnchorIso] = useState(() => new Date().toISOString());
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+
+  const rawPreset = params.get('preset') || '30';
+  const preset = VALID_PRESETS.has(rawPreset) ? rawPreset : '30';
+  const customFrom = params.get('from') || '';
+  const customTo = params.get('to') || '';
 
   const q = (params.get('q') || '').trim();
   const rawCategory = params.get('category') || '';
@@ -105,7 +109,7 @@ export default function LiveProductOverviewScreen() {
       'overview',
       'products',
       generation,
-      { fromIso, toIso, page: requestedPage - 1, size, sort, categoryId, q },
+      { preset, fromIso, toIso, page: requestedPage - 1, size, sort, categoryId, q },
     ],
     queryFn: ({ signal }) =>
       getAdminSalesOverview(
@@ -125,21 +129,18 @@ export default function LiveProductOverviewScreen() {
   });
 
   const handlePresetChange = (nextPreset) => {
-    setPreset(nextPreset);
     if (nextPreset === '7' || nextPreset === '90') {
       setAnchorIso(new Date().toISOString());
     }
-    if (requestedPage > 1) {
-      update('page', '');
-    }
+    updateMany({
+      preset: nextPreset === '30' ? '' : nextPreset,
+      ...(nextPreset !== 'custom' ? { from: '', to: '' } : {}),
+      page: '',
+    });
   };
 
   const handleCustomDateChange = (which, value) => {
-    if (which === 'from') setCustomFrom(value);
-    else setCustomTo(value);
-    if (requestedPage > 1) {
-      update('page', '');
-    }
+    updateMany({ [which]: value, page: '' });
   };
 
   const handleRefresh = () => {
@@ -165,7 +166,7 @@ export default function LiveProductOverviewScreen() {
         title="Tổng quan doanh số sản phẩm"
         description={
           data?.period && !hasValidationBlock
-            ? `Kỳ dữ liệu (${periodTimezone}): ${formatDateTime(data.period.from, { timeZone: periodTimezone })} – ${formatDateTime(data.period.to, { timeZone: periodTimezone })}`
+            ? `Kỳ dữ liệu (${periodTimezone}): ${formatDateTime(data.period.from, { timeZone: periodTimezone })} – ${formatDateTime(data.period.to, { timeZone: periodTimezone })}${data.asOf ? ` · Cập nhật lúc ${formatDateTime(data.asOf, { timeZone: periodTimezone })}` : ''}`
             : 'Số liệu bán hàng theo sản phẩm từ đơn hoàn tất.'
         }
       >
@@ -239,7 +240,7 @@ export default function LiveProductOverviewScreen() {
         </Panel>
       )}
 
-      {salesQuery.error && (
+      {!hasValidationBlock && salesQuery.error && (
         <AdminErrorAlert
           error={salesQuery.error}
           onReload={handleRefresh}
@@ -269,7 +270,7 @@ export default function LiveProductOverviewScreen() {
 
       <Panel
         title="Hiệu suất theo sản phẩm"
-        actions={<Badge tone="brand">{totalElements} sản phẩm</Badge>}
+        actions={!hasValidationBlock ? <Badge tone="brand">{formatInteger(totalElements)} sản phẩm</Badge> : null}
       >
         <div className="admin-toolbar">
           <input
@@ -379,7 +380,7 @@ export default function LiveProductOverviewScreen() {
                       '—'
                     )}
                   </td>
-                  <td>{item.onHand ?? '—'}</td>
+                  <td>{item.onHand != null ? formatInteger(item.onHand) : '—'}</td>
                   <td><strong>{formatInteger(item.unitsSold ?? 0)}</strong></td>
                   <td><strong>{money(item.merchandiseSalesValue?.amount)}</strong></td>
                 </tr>
