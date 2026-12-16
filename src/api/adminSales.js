@@ -47,11 +47,31 @@ function parseFilenameFromDisposition(headerValue) {
   return plainMatch?.[1]?.trim() || null;
 }
 
-function buildFallbackCsvFilename({ from, to } = {}) {
-  const fromDay = typeof from === 'string' && from.length >= 10 ? from.slice(0, 10) : '';
-  const toDay = typeof to === 'string' && to.length >= 10 ? to.slice(0, 10) : '';
-  if (fromDay && toDay) return `sales-statistics-${fromDay}-to-${toDay}.csv`;
-  const today = new Date().toISOString().slice(0, 10);
+function formatLocalDateInZone(date, timezone) {
+  const tz = cleanText(timezone) || 'UTC';
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function buildFallbackCsvFilename({ from, to, timezone } = {}) {
+  const fromMs = typeof from === 'string' ? Date.parse(from) : NaN;
+  const toMs = typeof to === 'string' ? Date.parse(to) : NaN;
+  if (Number.isFinite(fromMs) && Number.isFinite(toMs)) {
+    const fromDay = formatLocalDateInZone(new Date(fromMs), timezone);
+    // `to` is an exclusive upper bound; match AdminSalesController's `to.minusNanos(1)` inclusive end date.
+    const inclusiveEndMs = toMs > fromMs ? toMs - 1 : toMs;
+    const toDay = formatLocalDateInZone(new Date(inclusiveEndMs), timezone);
+    return `sales-statistics-${fromDay}-to-${toDay}.csv`;
+  }
+  const today = formatLocalDateInZone(new Date(), timezone);
   return `sales-statistics-${today}.csv`;
 }
 
@@ -64,10 +84,10 @@ export const getAdminSalesStatistics = (args = {}, options) =>
 export const exportAdminSalesStatisticsCsv = async (args = {}, options) => {
   const { data, headers } = await api.get(EXPORT_BASE, buildStatisticsParams(args), {
     ...options,
-    responseType: 'text',
+    responseType: 'blob',
     withHeaders: true,
   });
   const disposition = headers?.get?.('Content-Disposition') || headers?.get?.('content-disposition');
   const filename = parseFilenameFromDisposition(disposition) || buildFallbackCsvFilename(args);
-  return { text: data ?? '', filename };
+  return { blob: data, filename };
 };

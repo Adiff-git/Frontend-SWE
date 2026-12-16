@@ -2034,8 +2034,17 @@ test('sales statistics & CSV export, order VNPAY guards, voucher categoryId, and
       timezone: 'UTC',
       compare: true,
     });
-    assert.match(exported.text, /Section,Metric,Value/);
-    assert.equal(exported.filename, 'sales-statistics-2026-12-01-to-2026-12-16.csv');
+    assert.deepEqual([...new Uint8Array(await exported.blob.slice(0, 3).arrayBuffer())], [239, 187, 191]);
+    assert.match(await exported.blob.text(), /Section,Metric,Value/);
+    assert.equal(exported.filename, 'sales-statistics-2026-12-01-to-2026-12-15.csv');
+
+    const exportedVn = await exportAdminSalesStatisticsCsv({
+      from: '2026-11-30T17:00:00.000Z',
+      to: '2026-12-15T17:00:00.000Z',
+      timezone: 'Asia/Ho_Chi_Minh',
+      compare: false,
+    });
+    assert.equal(exportedVn.filename, 'sales-statistics-2026-12-01-to-2026-12-15.csv');
   } finally {
     globalThis.fetch = originalFetch;
     tokens.clear();
