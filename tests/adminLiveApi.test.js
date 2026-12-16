@@ -12,6 +12,7 @@ import {
   listAdminBrands,
   listAdminCategories,
   listAdminProducts,
+  listAllAdminTaxonomy,
   removeAdminProductImage,
   reorderAdminProductImages,
   replaceAdminVariantSpecifications,
@@ -37,7 +38,22 @@ import {
   listAdminOrders,
   updateAdminOrderStatus,
 } from '../src/api/adminOrders.js';
-import { getAdminSalesOverview } from '../src/api/adminSales.js';
+import {
+  exportAdminSalesStatisticsCsv,
+  getAdminSalesOverview,
+  getAdminSalesStatistics,
+} from '../src/api/adminSales.js';
+import {
+  approveAdminCancellationRequest,
+  getAdminCancellationRequest,
+  listAdminCancellationRequests,
+  rejectAdminCancellationRequest,
+} from '../src/api/adminCancellationRequests.js';
+import {
+  cashOutAdminCustomerPoints,
+  createCashOutIdempotencyKey,
+  getAdminCustomerPoints,
+} from '../src/api/adminPoints.js';
 import {
   getAdminCustomer,
   listAdminCustomers,
@@ -122,6 +138,16 @@ import {
   setPendingStockCommand,
   subscribePendingStockCommand,
 } from '../src/features/admin/live/pendingStockCommands.js';
+import {
+  abandonPendingCashOutCommand,
+  clearPendingCashOutCommandsForOtherGenerations,
+  clearPendingCashOutSuccess,
+  executePendingCashOutCommand,
+  getPendingCashOutCommand,
+  getPendingCashOutDefiniteError,
+  getPendingCashOutSuccess,
+  resetAllPendingCashOutCommands,
+} from '../src/features/admin/live/pendingCashOutCommands.js';
 
 async function withStubbedFetch(fn) {
   const calls = [];
@@ -575,12 +601,12 @@ test('adminErrors date helpers produce UTC ISO instants with from < to for same-
 });
 
 test('admin domain guards, validators, and localized error codes enforce backend invariants', () => {
-  assert.deepEqual(getOrderAllowedActions('PENDING'), { canComplete: false, canCancel: true });
-  assert.deepEqual(getOrderAllowedActions('CONFIRMED'), { canComplete: false, canCancel: true });
-  assert.deepEqual(getOrderAllowedActions('SHIPPING'), { canComplete: true, canCancel: false });
-  assert.deepEqual(getOrderAllowedActions('COMPLETED'), { canComplete: false, canCancel: false });
-  assert.deepEqual(getOrderAllowedActions('CANCELLED'), { canComplete: false, canCancel: false });
-  assert.deepEqual(getOrderAllowedActions('FAILED'), { canComplete: false, canCancel: false });
+  assert.deepEqual(getOrderAllowedActions('PENDING'), { canComplete: false, canCancel: true, requiresCancellationRequest: false });
+  assert.deepEqual(getOrderAllowedActions('CONFIRMED'), { canComplete: false, canCancel: true, requiresCancellationRequest: false });
+  assert.deepEqual(getOrderAllowedActions('SHIPPING'), { canComplete: true, canCancel: false, requiresCancellationRequest: false });
+  assert.deepEqual(getOrderAllowedActions('COMPLETED'), { canComplete: false, canCancel: false, requiresCancellationRequest: false });
+  assert.deepEqual(getOrderAllowedActions('CANCELLED'), { canComplete: false, canCancel: false, requiresCancellationRequest: false });
+  assert.deepEqual(getOrderAllowedActions('FAILED'), { canComplete: false, canCancel: false, requiresCancellationRequest: false });
 
   assert.equal(canGrantVoucher({ status: 'ACTIVE' }), true);
   assert.equal(canGrantVoucher({ status: 'SCHEDULED' }), false);
@@ -1126,12 +1152,19 @@ test('voucher claimableByCode, __proto__ options, UTC formatting, page bounds, a
     invalidOffset: true,
   });
 
-  // Capabilities default closed on main
-  assert.equal(isStoreSettingsEnabled({}), false);
-  assert.equal(isVoucherCodeClaimEnabled({}), false);
-  assert.equal(isStoreSettingsEnabled({ VITE_ADMIN_STORE_SETTINGS_ENABLED: 'true' }), true);
-  assert.equal(isVoucherCodeClaimEnabled({ VITE_ADMIN_STORE_SETTINGS_ENABLED: 'true' }), true);
-  assert.equal(isVoucherCodeClaimEnabled({ VITE_ADMIN_VOUCHER_CODE_CLAIM_ENABLED: 'true' }), true);
+  // Capabilities default enabled on main (post PR #40), with explicit opt-out for legacy backends
+  assert.equal(isStoreSettingsEnabled({}), true);
+  assert.equal(isVoucherCodeClaimEnabled({}), true);
+  assert.equal(isStoreSettingsEnabled({ VITE_ADMIN_STORE_SETTINGS_ENABLED: 'false' }), false);
+  assert.equal(isVoucherCodeClaimEnabled({ VITE_ADMIN_STORE_SETTINGS_ENABLED: 'false' }), false);
+  assert.equal(isVoucherCodeClaimEnabled({ VITE_ADMIN_VOUCHER_CODE_CLAIM_ENABLED: 'false' }), false);
+  assert.equal(
+    isVoucherCodeClaimEnabled({
+      VITE_ADMIN_STORE_SETTINGS_ENABLED: 'false',
+      VITE_ADMIN_VOUCHER_CODE_CLAIM_ENABLED: 'true',
+    }),
+    true,
+  );
 });
 
 test('three-way reconciliation carries forward untouched server edits and flags conflicts', () => {
@@ -1742,4 +1775,353 @@ test('voucher money adapters enforce 30-digit whole-VND contract and reject unsa
   assert.equal(money(exactJsonNumber('9007199254740993')), '9.007.199.254.740.993₫');
   assert.equal(money(exactJsonNumber('1234567890123456.789')), '1.234.567.890.123.456,789₫');
   assert.equal(formatInteger(exactJsonNumber('9007199254740993')), '9.007.199.254.740.993');
+});
+
+test('formatAdminError preserves specific voucher/catalog details, marks concurrent conflicts stale, and bounds localDatetimeInputToIso', async () => {
+  const vNotFound = formatAdminError(
+    new ApiError(404, 'Voucher definition not found', { code: 'ADMIN_VOUCHER_ERROR', detail: 'Voucher definition not found' }),
+  );
+  assert.match(vNotFound.message, /Không tìm thấy voucher/);
+
+  const vDup = formatAdminError(
+    new ApiError(409, 'Voucher code already exists', { code: 'ADMIN_VOUCHER_ERROR', detail: 'Voucher code already exists' }),
+  );
+  assert.match(vDup.message, /Mã voucher đã tồn tại/);
+
+  const vGrantDup = formatAdminError(
+    new ApiError(409, 'Customer already has a voucher grant', { code: 'ADMIN_VOUCHER_ERROR', detail: 'Customer already has a voucher grant' }),
+  );
+  assert.match(vGrantDup.message, /đã được cấp voucher/);
+
+  const vFrozenDraft = formatAdminError(
+    new ApiError(409, 'Only title, description and claimableByCode may change after issuance or redemption', {
+      code: 'ADMIN_VOUCHER_ERROR',
+      detail: 'Only title, description and claimableByCode may change after issuance or redemption',
+    }),
+  );
+  assert.match(vFrozenDraft.message, /quyền nhập mã/);
+
+  const vFrozenMain = formatAdminError(
+    new ApiError(409, 'Only title and description may change after issuance or redemption', {
+      code: 'ADMIN_VOUCHER_ERROR',
+      detail: 'Only title and description may change after issuance or redemption',
+    }),
+  );
+  assert.match(vFrozenMain.message, /tiêu đề và mô tả/);
+
+  const concurrent = formatAdminError(
+    new ApiError(409, 'Concurrent conflict', { code: 'CATALOG_CONCURRENT_CONFLICT' }),
+  );
+  assert.equal(concurrent.isStale, true);
+
+  const archivedEdit = formatAdminError(
+    new ApiError(409, 'Restore the product before editing', {
+      code: 'CATALOG_INVALID_TRANSITION',
+      detail: 'Restore the product before editing',
+    }),
+  );
+  assert.ok(archivedEdit.details.includes('Restore the product before editing'));
+
+  const invMissing = formatAdminError(
+    new ApiError(404, 'Not found', { code: 'INVENTORY_NOT_FOUND' }),
+  );
+  assert.match(invMissing.message, /Không tìm thấy biến thể tồn kho/);
+
+  // localDatetimeInputToIso rejects years outside backend [0001, 9999] instant range
+  assert.equal(localDatetimeInputToIso('+010000-01-02T00:00'), null);
+  assert.equal(localDatetimeInputToIso('0000-01-01T00:00'), null);
+
+  // listAllAdminTaxonomy deduplicates overlapping IDs across concurrent pages
+  let pageCall = 0;
+  const deduped = await listAllAdminTaxonomy(async ({ page }) => {
+    pageCall += 1;
+    if (page === 0) {
+      return {
+        items: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }],
+        totalPages: 2,
+        taxonomyVersion: '7',
+      };
+    }
+    return {
+      items: [{ id: 'b', name: 'B-updated' }, { id: 'c', name: 'C' }],
+      totalPages: 2,
+      taxonomyVersion: '8',
+    };
+  });
+  assert.equal(pageCall, 2);
+  assert.equal(deduped.items.length, 3);
+  assert.equal(deduped.items.find((i) => i.id === 'b').name, 'B-updated');
+  assert.equal(deduped.taxonomyVersion, '8');
+});
+
+test('adminCancellationRequests APIs enforce strict empty-body approve, optional reject reason, and status filtering', async () => {
+  await withStubbedFetch(async (calls) => {
+    await listAdminCancellationRequests({ status: 'requested', page: 0, size: 20 });
+    let call = calls.at(-1);
+    assert.equal(call.method, 'GET');
+    assert.equal(call.pathname, '/api/admin/order-cancellation-requests');
+    assert.equal(call.searchParams.get('status'), 'REQUESTED');
+
+    await listAdminCancellationRequests({ status: 'INVALID', page: 1, size: 10 });
+    call = calls.at(-1);
+    assert.equal(call.searchParams.get('status'), null);
+    assert.equal(call.searchParams.get('page'), '1');
+
+    await getAdminCancellationRequest('9007199254740993');
+    call = calls.at(-1);
+    assert.equal(call.pathname, '/api/admin/order-cancellation-requests/9007199254740993');
+
+    await approveAdminCancellationRequest(15);
+    call = calls.at(-1);
+    assert.equal(call.method, 'POST');
+    assert.equal(call.pathname, '/api/admin/order-cancellation-requests/15/approve');
+    assert.equal(call.rawBody, null);
+
+    await rejectAdminCancellationRequest(15, { reason: '   ' });
+    call = calls.at(-1);
+    assert.equal(call.method, 'POST');
+    assert.equal(call.pathname, '/api/admin/order-cancellation-requests/15/reject');
+    assert.equal(call.rawBody, null);
+
+    await rejectAdminCancellationRequest(15, { reason: '  Đã đóng gói giao hàng  ' });
+    call = calls.at(-1);
+    assert.deepEqual(call.body, { reason: 'Đã đóng gói giao hàng' });
+
+    await assert.rejects(() => approveAdminCancellationRequest('abc'), /không hợp lệ/);
+    await assert.rejects(
+      () => rejectAdminCancellationRequest(15, { reason: 'bad\u0000text' }),
+      /NUL/,
+    );
+  });
+});
+
+test('adminPoints APIs and pendingCashOutCommands enforce Idempotency-Key, exact long amounts, and retry safety', async () => {
+  await withStubbedFetch(async (calls) => {
+    await getAdminCustomerPoints('9007199254740993', { page: 0, size: 10 });
+    let call = calls.at(-1);
+    assert.equal(call.method, 'GET');
+    assert.equal(call.pathname, '/api/admin/users/9007199254740993/points');
+    assert.equal(call.searchParams.get('size'), '10');
+
+    const key = createCashOutIdempotencyKey();
+    assert.match(key, /^[A-Za-z0-9_-]{16,128}$/);
+
+    await cashOutAdminCustomerPoints('9007199254740993', {
+      amountVnd: '9007199254740993',
+      note: '  Chi tiền mặt quầy Q1  ',
+      idempotencyKey: key,
+    });
+    call = calls.at(-1);
+    assert.equal(call.method, 'POST');
+    assert.equal(call.pathname, '/api/admin/users/9007199254740993/points/cash-out');
+    assert.equal(call.headers['Idempotency-Key'], key);
+    assert.equal(call.rawBody, '{"amountVnd":9007199254740993,"note":"Chi tiền mặt quầy Q1"}');
+
+    await assert.rejects(
+      () => cashOutAdminCustomerPoints(1, { amountVnd: 1000, note: 'ok', idempotencyKey: 'short' }),
+      /Idempotency-Key/,
+    );
+    await assert.rejects(
+      () => cashOutAdminCustomerPoints(1, { amountVnd: 0, note: 'ok', idempotencyKey: key }),
+      /nguyên dương/,
+    );
+    await assert.rejects(
+      () => cashOutAdminCustomerPoints(1, { amountVnd: 1000, note: '   ', idempotencyKey: key }),
+      /Ghi chú rút tiền/,
+    );
+  });
+
+  resetAllPendingCashOutCommands();
+  const cmd = { idempotencyKey: 'cashout_retry_key_1234', amountVnd: '50000', note: 'Quầy Q1' };
+  await assert.rejects(
+    () =>
+      executePendingCashOutCommand({
+        generation: 1,
+        userId: '20',
+        command: cmd,
+        executor: async () => {
+          throw new ApiError(503, 'Service unavailable', null);
+        },
+      }),
+    /Service unavailable/,
+  );
+  assert.equal(getPendingCashOutCommand(1, '20')?.status, 'uncertain');
+  await assert.rejects(
+    () =>
+      executePendingCashOutCommand({
+        generation: 1,
+        userId: '20',
+        command: { ...cmd, idempotencyKey: 'cashout_other_key_9999' },
+        executor: async () => ({ id: 1 }),
+      }),
+    /Idempotency-Key/,
+  );
+
+  // Replay with same key succeeds and settles
+  const result = await executePendingCashOutCommand({
+    generation: 1,
+    userId: '20',
+    command: cmd,
+    executor: async () => ({ id: 99, amountVnd: -50000 }),
+  });
+  assert.equal(result.id, 99);
+  assert.equal(getPendingCashOutCommand(1, '20'), null);
+  assert.equal(getPendingCashOutSuccess(1, '20')?.idempotencyKey, cmd.idempotencyKey);
+  assert.equal(clearPendingCashOutSuccess(1, '20', cmd.idempotencyKey), true);
+  assert.equal(clearPendingCashOutSuccess(1, '20', cmd.idempotencyKey), false);
+
+  // Definite 409 error clears pending command and records definite error
+  await assert.rejects(
+    () =>
+      executePendingCashOutCommand({
+        generation: 1,
+        userId: '20',
+        command: { ...cmd, idempotencyKey: 'cashout_definite_err_1' },
+        executor: async () => {
+          throw new ApiError(409, 'Insufficient points', { code: 'INSUFFICIENT_POINTS' });
+        },
+      }),
+    /Insufficient points/,
+  );
+  assert.equal(getPendingCashOutCommand(1, '20'), null);
+  assert.equal(getPendingCashOutDefiniteError(1, '20')?.error?.code, 'INSUFFICIENT_POINTS');
+
+  clearPendingCashOutCommandsForOtherGenerations(2);
+  assert.equal(getPendingCashOutDefiniteError(1, '20'), null);
+  assert.equal(abandonPendingCashOutCommand(2, '20'), false);
+});
+
+test('sales statistics & CSV export, order VNPAY guards, voucher categoryId, and store settings shipping/payment contracts', async () => {
+  const originalFetch = globalThis.fetch;
+  tokens.clear();
+  tokens.setAccess('admin-jwt-token');
+  const seenUrls = [];
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(String(url));
+    seenUrls.push(parsed);
+    if (parsed.pathname === '/api/admin/sales/statistics/export') {
+      return new Response('\uFEFFSection,Metric,Value\nSummary,Orders,5\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv; charset=UTF-8' }, // intentionally omit Content-Disposition (CORS fallback)
+      });
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    await getAdminSalesStatistics({
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-16T00:00:00.000Z',
+      timezone: 'Asia/Ho_Chi_Minh',
+      compare: false,
+      sort: 'value',
+    });
+    const statsUrl = seenUrls.at(-1);
+    assert.equal(statsUrl.pathname, '/api/admin/sales/statistics');
+    assert.equal(statsUrl.searchParams.get('timezone'), 'Asia/Ho_Chi_Minh');
+    assert.equal(statsUrl.searchParams.get('compare'), 'false');
+
+    const exported = await exportAdminSalesStatisticsCsv({
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-16T00:00:00.000Z',
+      timezone: 'UTC',
+      compare: true,
+    });
+    assert.match(exported.text, /Section,Metric,Value/);
+    assert.equal(exported.filename, 'sales-statistics-2026-12-01-to-2026-12-16.csv');
+  } finally {
+    globalThis.fetch = originalFetch;
+    tokens.clear();
+  }
+
+  // Order allowed actions block direct cancel for VNPAY
+  assert.deepEqual(getOrderAllowedActions('CONFIRMED', 'COD'), {
+    canComplete: false,
+    canCancel: true,
+    requiresCancellationRequest: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('CONFIRMED', 'VNPAY'), {
+    canComplete: false,
+    canCancel: false,
+    requiresCancellationRequest: true,
+  });
+  assert.deepEqual(getOrderAllowedActions('SHIPPING', 'VNPAY'), {
+    canComplete: true,
+    canCancel: false,
+    requiresCancellationRequest: false,
+  });
+
+  // Voucher categoryId in create, patch, and frozen guard
+  const catId = '11111111-1111-4111-8111-111111111111';
+  assert.deepEqual(
+    buildVoucherPatchPayload({ title: 'A', categoryId: '' }, { title: 'A', categoryId: catId }, false),
+    { categoryId: catId },
+  );
+  assert.equal(
+    buildVoucherPatchPayload({ title: 'A', categoryId: '' }, { title: 'A', categoryId: catId }, true),
+    null,
+  );
+  await withStubbedFetch(async (calls) => {
+    await createAdminVoucher({
+      code: 'LAPTOP50',
+      title: 'Laptop',
+      discountType: 'FIXED_AMOUNT',
+      discountValue: 50000,
+      categoryId: catId,
+      claimableByCode: true,
+    });
+    assert.equal(calls.at(-1).body.categoryId, catId);
+    assert.equal(calls.at(-1).body.claimableByCode, true);
+
+    await updateAdminVoucher(7, { categoryId: null });
+    assert.deepEqual(calls.at(-1).body, { categoryId: null });
+
+    // Store settings shippingFee & paymentMethods
+    await replaceAdminStoreSettings({
+      expectedVersion: 2,
+      store: { name: 'Chạm Tech', hotline: '1900 1234', email: 'support@chamtech.vn' },
+      branches: [],
+      banners: [],
+      featuredProductIds: [],
+      shippingFee: '45000',
+      paymentMethods: [
+        { code: 'cod', enabled: true },
+        { code: 'VNPAY', enabled: false },
+      ],
+    });
+    const settingsBody = calls.at(-1).body;
+    assert.equal(settingsBody.shippingFee, 45000);
+    assert.deepEqual(settingsBody.paymentMethods, [
+      { code: 'COD', enabled: true },
+      { code: 'VNPAY', enabled: false },
+    ]);
+
+    await assert.rejects(
+      () =>
+        replaceAdminStoreSettings({
+          expectedVersion: 2,
+          store: { name: 'Chạm Tech' },
+          branches: [],
+          banners: [],
+          featuredProductIds: [],
+          shippingFee: 10_000_001,
+        }),
+      /10\.000\.000/,
+    );
+  });
+
+  // validateStoreSettingsDraft checks shippingFee & at-least-one payment method enabled
+  const badShipping = validateStoreSettingsDraft({
+    store: { name: 'Chạm Tech' },
+    branches: [],
+    banners: [],
+    featuredProductIds: [],
+    shippingFee: '10000001',
+    paymentMethods: [{ code: 'COD', enabled: false }],
+  });
+  assert.equal(badShipping.valid, false);
+  assert.ok(badShipping.errors.some((e) => /10\.000\.000/.test(e)));
+  assert.ok(badShipping.errors.some((e) => /ít nhất một phương thức thanh toán đang bật/.test(e)));
 });
