@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../../../hooks/useAuth';
+import { setAuthFlash } from '../auth/navigation';
 import { LogoutConfirmationContext } from './LogoutConfirmationContext';
 import LogoutConfirmDialog from './LogoutConfirmDialog';
 
@@ -23,6 +24,7 @@ export default function LogoutConfirmationProvider({ children }) {
   const confirmLogout = useCallback(async () => {
     setIsPending(true);
     try {
+      setAuthFlash('loggedOut');
       await logout();
       setIsOpen(false);
       navigate('/login', { state: { loggedOut: true }, replace: true });

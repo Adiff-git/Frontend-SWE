@@ -4,6 +4,7 @@ import useProfileForm from './useProfileForm';
 import { getInitials } from './accountUtils';
 import Button from '../../../components/Button';
 import AvatarControls from './AvatarControls';
+import AccountSecurity from './AccountSecurity';
 import calendarDaysIcon from '../../../assets/account/calendar-days.svg';
 import mailIcon from '../../../assets/account/mail.svg';
 import shieldCheckIcon from '../../../assets/account/shield-check.svg';
@@ -283,6 +284,9 @@ export default function ProfileScreen() {
           </div>
         </form>
       </div>
+
+      {/* Email verification, Google connection, password & account deactivation */}
+      {user && <AccountSecurity />}
 
       {/* Security note */}
       <div className="profile-screen__security-note">
