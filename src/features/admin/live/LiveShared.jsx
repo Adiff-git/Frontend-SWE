@@ -39,7 +39,7 @@ export function LivePendingScreen({ title, contractNote }) {
         <h2>{title}</h2>
         <p>
           {contractNote ||
-            'Backend hiện chưa cung cấp endpoint quản trị cho mục này. Các phân hệ đã gắn API thật gồm Sản phẩm, Tồn kho, Danh mục, Thương hiệu, Đơn hàng, Khách hàng, Khuyến mãi, Cài đặt cửa hàng và Thống kê doanh số & hành vi.'}
+            'Backend hiện chưa cung cấp endpoint quản trị cho mục này. Các phân hệ đã gắn API thật gồm Sản phẩm, Tồn kho, Danh mục, Thương hiệu, Đơn hàng, Yêu cầu hủy, Khách hàng, Khuyến mãi, Cài đặt cửa hàng và Thống kê doanh số & hành vi.'}
         </p>
         <div className="admin-actions">
           <Link className="admin-link-button" to="/admin/products">Quản lý sản phẩm</Link>
