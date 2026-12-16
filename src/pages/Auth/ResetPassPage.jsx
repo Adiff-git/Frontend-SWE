@@ -1,10 +1,7 @@
+import ResetPasswordScreen from '../../features/customer/auth/ResetPasswordScreen';
+
 function ResetPassPage() {
-  return (
-    <>
-      <h1>Reset Password</h1>
-      <p>Placeholder for the reset password functionality.</p>
-    </>
-  )
+  return <ResetPasswordScreen />;
 }
 
-export default ResetPassPage
+export default ResetPassPage;
