@@ -296,7 +296,7 @@ export default function LiveInventoryScreen() {
                 ) : (
                   <>
                     {(historyQuery.data.items || []).map((entry) => (
-                      <div key={entry.operationId} className="admin-history-entry">
+                      <div key={`${entry.adminId ?? 'a'}-${entry.operationId}`} className="admin-history-entry">
                         <div className="admin-actions" style={{ justifyContent: 'space-between' }}>
                           <Badge tone={entry.operationType === 'REPLENISHMENT' ? 'success' : 'brand'}>
                             {entry.operationType === 'REPLENISHMENT' ? 'Nhập kho' : 'Kiểm kê'} ({entry.delta})
@@ -334,7 +334,10 @@ export default function LiveInventoryScreen() {
           initialVariant={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
-            if (selected?.variantId === editing.variantId) historyQuery.refetch();
+            if (selected?.variantId === editing.variantId) {
+              setHistoryPage(1);
+              historyQuery.refetch();
+            }
           }}
         />
       )}
