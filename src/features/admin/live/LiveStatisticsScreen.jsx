@@ -78,9 +78,8 @@ function formatSharePct(raw) {
   return `${num.toFixed(2)}%`;
 }
 
-function triggerCsvDownload(text, filename) {
+function triggerCsvDownload(blob, filename) {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
   const href = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = href;
@@ -203,9 +202,9 @@ function SalesStatisticsSection({
   });
 
   const exportMutation = useMutation({
-    mutationFn: () => exportAdminSalesStatisticsCsv(queryParams),
-    onSuccess: ({ text, filename }) => {
-      triggerCsvDownload(text, filename);
+    mutationFn: () => exportAdminSalesStatisticsCsv({ ...queryParams, page: 0, size: 100 }),
+    onSuccess: ({ blob, filename }) => {
+      triggerCsvDownload(blob, filename);
       notify(`Đã xuất báo cáo CSV (${filename}).`);
     },
   });
