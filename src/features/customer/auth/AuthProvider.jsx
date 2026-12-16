@@ -1,19 +1,38 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AuthContext } from './authContext';
-import { assertSession, setSessionExpiredHandler } from '../../../api/client';
+import { assertSession, getRecoveryGeneration, subscribeSessionRecovery, setSessionExpiredHandler } from '../../../api/client';
 import { tokens } from '../../../api/tokenStore';
 import { getCurrentUser, login as apiLogin, register, confirmRegistration, revokeToken } from '../../../api/auth';
 import { updateProfile as apiUpdateProfile } from '../../../api/profile';
 import { clearGoogleProof } from './googleFlow';
+import { setAuthFlash } from './navigation';
 
 const privateQuery = (query) => ['profile', 'addresses', 'orders', 'cart', 'googleConnection', 'admin'].includes(query.queryKey[0]);
+
+function isProtectedPathname(pathname) {
+  return (
+    pathname === '/profile' ||
+    pathname.startsWith('/profile/') ||
+    pathname === '/cart' ||
+    pathname === '/checkout' ||
+    pathname === '/orders' ||
+    pathname.startsWith('/orders/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/')
+  );
+}
 
 export default function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const locationRef = useRef(location);
+  useEffect(() => {
+    locationRef.current = location;
+  }, [location]);
+  const recoveryGeneration = useSyncExternalStore(subscribeSessionRecovery, getRecoveryGeneration);
   const [generation, setGeneration] = useState(() => tokens.getGeneration());
   const [hasStoredSession, setHasStoredSession] = useState(() => tokens.hasSession());
   const [isCompletingAuth, setIsCompletingAuth] = useState(false);
@@ -33,9 +52,14 @@ export default function AuthProvider({ children }) {
   }, [clearPrivate]);
 
   const handleSessionExpired = useCallback(() => {
+    const current = locationRef.current;
+    const isProtected = isProtectedPathname(current?.pathname || '');
+    if (isProtected) setAuthFlash('sessionExpired');
     clearSession();
-    navigate('/login', { replace: true, state: { from: location } });
-  }, [clearSession, navigate, location]);
+    if (isProtected) {
+      navigate('/login', { replace: true, state: { from: current, sessionExpired: true } });
+    }
+  }, [clearSession, navigate]);
 
   useEffect(() => {
     setSessionExpiredHandler(handleSessionExpired);
@@ -108,9 +132,13 @@ export default function AuthProvider({ children }) {
     return profile;
   }, [queryClient]);
 
-  const status = !hasStoredSession ? 'guest' : profileQuery.isPending ? 'checking'
+  const needsRecovery = recoveryGeneration === generation;
+  const status = !hasStoredSession ? 'guest' : needsRecovery ? 'error' : profileQuery.isPending ? 'checking'
     : profileQuery.isError ? 'error' : 'authenticated';
-  const error = profileQuery.error ? {
+  const error = needsRecovery ? {
+    status: 409, code: 'SESSION_RECOVERY_REQUIRED', type: 'server',
+    message: 'Không xác định được kết quả làm mới phiên. Vui lòng đăng nhập lại.',
+  } : profileQuery.error ? {
     status: profileQuery.error.status, code: profileQuery.error.code,
     type: profileQuery.error.status === 403 ? 'forbidden' : 'server',
     message: profileQuery.error.message,
@@ -119,7 +147,7 @@ export default function AuthProvider({ children }) {
   return <AuthContext.Provider value={{
     user: status === 'authenticated' ? profileQuery.data : null,
     status, error, generation, isAuthenticated: status === 'authenticated',
-    isLoading: status === 'checking', isCompletingAuth, setCompletingAuth: setIsCompletingAuth,
+    isLoading: status === 'checking', isCompletingAuth: isCompletingAuth && !needsRecovery, setCompletingAuth: setIsCompletingAuth,
     login, register, confirmSignup, acceptSession, logout, clearSession,
     updateProfile, refreshProfile, retryBootstrap: () => profileQuery.refetch(),
   }}>{children}</AuthContext.Provider>;

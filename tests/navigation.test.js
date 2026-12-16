@@ -29,6 +29,10 @@ test('getSafeReturnDestination prevents auth redirect loops and unavailable admi
   assert.equal(getSafeReturnDestination('/signup/verify'), '/');
   assert.equal(getSafeReturnDestination('/login/forget'), '/');
   assert.equal(getSafeReturnDestination('/login/reset'), '/');
+  assert.equal(getSafeReturnDestination('/forgot-password'), '/');
+  assert.equal(getSafeReturnDestination('/reset-password?token=secret'), '/');
+  assert.equal(getSafeReturnDestination('/register'), '/');
+  assert.equal(getSafeReturnDestination('/register/verify'), '/');
   assert.equal(getSafeReturnDestination('/admin'), '/');
   assert.equal(getSafeReturnDestination('/admin/products/123'), '/');
   assert.equal(getSafeReturnDestination({ pathname: '/admin/orders' }), '/');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createMockApiMiddleware, resetMockDb } from '../dev/mockApiPlugin.js';
 import { register, confirmRegistration, login, getCurrentUser } from '../src/api/auth.js';
-import { api, refreshSession, setSessionExpiredHandler } from '../src/api/client.js';
+import { api, refreshSession, setSessionExpiredHandler, subscribeSessionRecovery, getRecoveryGeneration } from '../src/api/client.js';
 import { tokens } from '../src/api/tokenStore.js';
 import { createEmailChallenge, confirmEmailChallenge, reauthenticate, exchangeGoogleCode, startGoogleAttempt } from '../src/api/identity.js';
 import { uploadImageBytes } from '../src/api/media.js';
@@ -188,4 +188,23 @@ test('tab-only rotation and repeated clear preserve the remembered account witho
   assert.equal(localStorage.getItem('authSessionMarker'), 'other-marker');
   tokens.setRefresh('new', true);
   assert.equal(tokens.getRefresh(), 'new');
+});
+
+test('a failed proactive refresh publishes recovery for the active session', async () => {
+  resetSession();
+  tokens.setRefresh('refresh', false);
+  tokens.setAccess('expiring');
+  tokens.setAccessExpiresAt(Date.now() + 1000);
+  const original = globalThis.fetch;
+  const events = [];
+  const unsubscribe = subscribeSessionRecovery(() => events.push(getRecoveryGeneration()));
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  try {
+    await assert.rejects(deactivateAccount('test'), { code: 'SESSION_RECOVERY_REQUIRED' });
+    assert.deepEqual(events, [tokens.getGeneration()]);
+  } finally {
+    globalThis.fetch = original;
+    unsubscribe();
+    tokens.clear();
+  }
 });

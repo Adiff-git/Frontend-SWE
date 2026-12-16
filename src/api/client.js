@@ -414,6 +414,14 @@ async function request(path, { method = 'GET', body, rawBody = false, params, he
   const generation = tokens.getGeneration();
   const options = { method, body, rawBody, headers, auth, signal, credentials };
   const url = buildUrl(path, params);
+  if (
+    auth &&
+    tokens.hasSession() &&
+    (tokens.isAccessExpiringSoon(30_000) || (!tokens.getAccess() && !autoRefresh))
+  ) {
+    await refreshSession();
+    assertSession(generation);
+  }
   let res = await send(url, options);
   if (auth) assertSession(generation);
   if (res.status === 401 && auth && autoRefresh && tokens.hasSession()) {
@@ -468,12 +476,19 @@ export function storeSession(headers, body, remember, expectedGeneration) {
   }
   tokens.setRefresh(body.refreshToken, remember); // first: the old refresh token is already consumed
   tokens.setAccess(access);
+  tokens.setAccessExpiresAt(Date.now() + body.accessTokenExpiresIn * 1000);
   tokens.setDeadline(body.refreshTokenExpiresAt);
   return true;
 }
 
 let refreshFlight = null;
 let uncertainGeneration = null;
+const recoveryListeners = new Set();
+export function subscribeSessionRecovery(listener) {
+  recoveryListeners.add(listener);
+  return () => recoveryListeners.delete(listener);
+}
+export const getRecoveryGeneration = () => uncertainGeneration;
 
 export function refreshSession() {
   const generation = tokens.getGeneration();
@@ -500,6 +515,7 @@ export function refreshSession() {
     } catch (error) {
       if ((error.status === 0 || error.status >= 500) && generation === tokens.getGeneration()) {
         uncertainGeneration = generation;
+        recoveryListeners.forEach((listener) => listener());
         throw new ApiError(409, 'Không xác định được kết quả làm mới phiên. Vui lòng đăng nhập lại.', { code: 'SESSION_RECOVERY_REQUIRED' });
       }
       throw error;
