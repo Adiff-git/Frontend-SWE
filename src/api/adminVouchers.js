@@ -180,6 +180,9 @@ export const createAdminVoucher = (definition, options) => {
       ...(definition.claimableByCode !== undefined
         ? { claimableByCode: definition.claimableByCode }
         : {}),
+      ...(definition.categoryId !== undefined
+        ? { categoryId: nullableText(definition.categoryId) }
+        : {}),
     };
     return api.post(BASE, payload, options);
   } catch (err) {
@@ -203,6 +206,7 @@ export const updateAdminVoucher = (voucherId, patch, options) => {
       'globalUsageLimit',
       'perCustomerUsageLimit',
       'claimableByCode',
+      'categoryId',
     ];
 
     for (const key of allowedKeys) {
@@ -237,6 +241,8 @@ export const updateAdminVoucher = (voucherId, patch, options) => {
           throw new Error('claimableByCode phải là giá trị boolean.');
         }
         payload.claimableByCode = value;
+      } else if (key === 'categoryId') {
+        payload.categoryId = nullableText(value);
       } else {
         payload[key] = value;
       }
