@@ -1,7 +1,7 @@
 import * as real from './cartApi.real.js';
 import * as mock from './cartApi.mock.js';
 
-const impl = import.meta.env.VITE_USE_MOCKS === 'true' ? mock : real;
+const impl = import.meta.env?.VITE_USE_MOCKS === 'true' ? mock : real;
 
 export const getCart = (...args) => impl.getCart(...args);
 export const addCartItem = (...args) => impl.addCartItem(...args);

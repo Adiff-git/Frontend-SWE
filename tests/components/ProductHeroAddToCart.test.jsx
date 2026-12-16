@@ -71,12 +71,22 @@ describe('ProductHero add-to-cart', () => {
   });
 
   it('restores return-url intent without auto-submitting', async () => {
-    renderWithProviders(<ProductHero product={toProductHeroView(rawProductWithVariants)} />, {
+    const user = userEvent.setup();
+    const product = toProductHeroView(rawProductWithVariants);
+    product.options[0].inStock = false;
+    product.options[0].inventory = 0;
+    renderWithProviders(<ProductHero product={product} inStock={false} />, {
       initialEntries: ['/products/product-1?add=1&variant=00000000-0000-4000-8000-000000000013&quantity=2'],
     });
 
     expect(await screen.findByText('2')).toBeInTheDocument();
     expect(cartApi.addCartItem).not.toHaveBeenCalled();
+    expect(screen.getByText('SKU: IP15PM-512-NAT')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i }));
+    expect(cartApi.addCartItem).toHaveBeenCalledWith({
+      productVariantId: product.options[1].variantId,
+      quantity: 2,
+    });
   });
 
   it('preserves add intent for a guest', async () => {
