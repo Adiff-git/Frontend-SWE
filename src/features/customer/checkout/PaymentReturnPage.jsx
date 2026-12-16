@@ -82,6 +82,7 @@ export default function PaymentReturnPage() {
         {current.creditedVnd != null && <p>Đã hoàn {current.creditedVnd.toLocaleString("vi-VN")} điểm</p>}
         {url && <a href={url}>Tiếp tục thanh toán qua VNPAY</a>}
         {failed && <Link to="/cart">Quay lại giỏ hàng</Link>}
+        {current.status === "RECOVERY_CREDITED" && <Link to="/profile/points">Xem ví điểm</Link>}
       </>}
       {(error || (current && !failed && current.status !== "RECOVERY_CREDITED")) &&
         <button type="button" onClick={() => {
