@@ -1,5 +1,5 @@
 import QuantityStepper from '../../../components/QuantityStepper.jsx';
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { IconCamera, IconShieldCheck, IconShoppingBag, IconShoppingCart } from "@tabler/icons-react";
@@ -31,41 +31,17 @@ export default function ProductHero({ product, inStock = true }) {
   const [quantity, setQuantity] = useState(restoredQuantity);
   const [localMessage, setLocalMessage] = useState("");
   const [localBusy, setLocalBusy] = useState(false);
-  const intentHandledRef = useRef(false);
   const selectedIndex = Math.min(selected, Math.max(options.length - 1, 0));
   const option = options[selectedIndex] ?? { storage: "", price: 0, originalPrice: 0, inventory: 0, inStock: false };
-  const canPurchase = Boolean(inStock && option.inStock !== false && option.inventory > 0);
-  const maxQuantity = canPurchase ? option.inventory : 0;
+  const canPurchase = Boolean((option.inStock ?? inStock) && option.inventory > 0);
+  const maxQuantity = canPurchase ? Math.min(option.inventory, MAX_CART_QUANTITY) : 0;
   const displayedQuantity = canPurchase ? Math.min(Math.max(quantity, 1), maxQuantity || 1) : 1;
   const discount = option.originalPrice > option.price
     ? Math.round((1 - option.price / option.originalPrice) * 100)
     : 0;
   const message = localMessage || notice;
 
-  useEffect(() => {
-    if (!intent || intentHandledRef.current || !isAuthenticated || !option.variantId) return;
-    if (intent.variantId !== option.variantId) return;
-    intentHandledRef.current = true;
-    let active = true;
-    const run = async () => {
-      await Promise.resolve();
-      if (!active) return;
-      setLocalBusy(true);
-      try {
-        await addItem({ productVariantId: option.variantId, quantity: displayedQuantity });
-        if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
-        if (active) setLocalMessage("Đã thêm sản phẩm vào giỏ hàng.");
-        navigate(location.pathname, { replace: true, state: null });
-      } catch (error) {
-        if (active) setLocalMessage(mapApiError(error));
-      } finally {
-        if (active) setLocalBusy(false);
-      }
-    };
-    void run();
-    return () => { active = false; };
-  }, [addItem, displayedQuantity, generation, intent, isAuthenticated, location.pathname, navigate, option.variantId, queryClient, user?.id]);
-
+  // Return URLs restore the selection. Only an explicit click changes the cart.
   async function handleAddToCart() {
     if (!option.variantId) {
       setLocalMessage("Sản phẩm này chưa có biến thể để thêm vào giỏ hàng.");
@@ -104,13 +80,13 @@ export default function ProductHero({ product, inStock = true }) {
       <div className="product-hero__media">
         <div className="product-hero__image-frame" data-node-id="299:1436">
           <div className="product-hero__badges"><span>CHÍNH HÃNG VN/A</span><span><IconShieldCheck size={15} /> Bảo hành 12 tháng</span></div>
-          <img src={product?.image ?? ""} alt={`${product?.name ?? "Sản phẩm"} ${product?.color ?? ""}`.trim()} onError={(event) => { event.currentTarget.hidden = true; }} />
+          <img src={product?.image || undefined} alt={`${product?.name ?? "Sản phẩm"} ${product?.color ?? ""}`.trim()} onError={(event) => { event.currentTarget.hidden = true; }} />
           <span className="product-hero__image-label"><IconCamera size={16} /> Ảnh chi tiết sản phẩm</span>
         </div>
         <div className="product-hero__media-footer" />
       </div>
       <div className="product-hero__purchase" data-node-id="299:1492">
-        <div className="product-hero__meta"><span>APPLE INC. · FLAGSHIP PRO</span><span>SKU: {product?.sku}</span></div>
+        <div className="product-hero__meta"><span>APPLE INC. · FLAGSHIP PRO</span><span>SKU: {option.sku ?? product?.sku}</span></div>
         <h1>{product?.name} {option.storage}</h1>
         <div className="product-hero__price"><div><strong>{money(option.price)}</strong><del>{money(option.originalPrice)}</del><span>-{discount}%</span></div><small>✓ &nbsp; Giá đã bao gồm VAT</small></div>
         <div className="product-hero__option-label"><span>Màu sắc hoàn thiện:</span><strong>{product?.color}</strong></div>
