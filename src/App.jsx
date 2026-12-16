@@ -5,6 +5,7 @@ import AuthLayout from './components/AuthLayout';
 import SignupSessionCleanup from './features/customer/auth/SignupSessionCleanup';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
+import { BASE_URL } from './api/client';
 import AdminBoundary from './components/AdminBoundary';
 import LogoutConfirmationProvider from './features/customer/account/LogoutConfirmationProvider';
 import AccountLayout from './features/customer/account/AccountLayout';
@@ -24,7 +25,15 @@ import ForgotPassPage from './pages/Auth/ForgotPassPage';
 import ResetPassPage from './pages/Auth/ResetPassPage';
 import GoogleCallbackPage from './pages/Auth/GoogleCallbackPage';
 
-const AdminPreview = import.meta.env.DEV ? lazy(() => import('./features/admin/AdminWorkspace')) : null;
+const useMockAdminWorkspace = import.meta.env.DEV && !BASE_URL;
+const canMountLiveAdmin =
+  Boolean(BASE_URL) ||
+  String(import.meta.env.VITE_ENABLE_MOCK || '').toLowerCase() === 'false';
+const AdminRouteTarget = useMockAdminWorkspace
+  ? lazy(() => import('./features/admin/AdminWorkspace'))
+  : canMountLiveAdmin
+    ? lazy(() => import('./features/admin/live/LiveAdminWorkspace'))
+    : null;
 
 function App({ googleCallback }) {
   return (
@@ -68,8 +77,8 @@ function App({ googleCallback }) {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        {/* Admin boundary: temporary fail-closed until role authorization contract exists */}
-        <Route path="/admin/*" element={AdminPreview ? <Suspense fallback={<p role="status">Đang mở không gian quản trị…</p>}><AdminPreview /></Suspense> : <AdminBoundary />} />
+        {/* Admin workspace: live ROLE_ADMIN portal when API is configured, DEV-only mock preview otherwise */}
+        <Route path="/admin/*" element={AdminRouteTarget ? <Suspense fallback={<p role="status">Đang mở không gian quản trị…</p>}><AdminRouteTarget /></Suspense> : <AdminBoundary />} />
       </Routes>
     </LogoutConfirmationProvider>
   );
