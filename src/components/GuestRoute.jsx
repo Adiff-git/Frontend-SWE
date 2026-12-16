@@ -21,6 +21,7 @@ export default function GuestRoute() {
 
   if (status === 'error') {
     const isForbidden = error?.type === 'forbidden' || error?.status === 403;
+    const needsReauth = error?.code === 'SESSION_RECOVERY_REQUIRED';
     const safeDestination = getSafeReturnDestination(location.state?.from, location.search);
     if (isForbidden && (safeDestination === '/admin' || safeDestination.startsWith('/admin/'))) {
       return <Navigate to={safeDestination} replace />;
@@ -28,18 +29,26 @@ export default function GuestRoute() {
     return (
       <div className="route-guard route-guard--error" role="alert">
         <div className="route-guard__card">
-          <h2>{isForbidden ? 'Phiên đăng nhập bị giới hạn' : 'Không thể kết nối đến máy chủ'}</h2>
+          <h2>
+            {isForbidden
+              ? 'Phiên đăng nhập bị giới hạn'
+              : needsReauth
+                ? 'Cần xác nhận lại phiên đăng nhập'
+                : 'Không thể kết nối đến máy chủ'}
+          </h2>
           <p>
             {isForbidden
               ? 'Tài khoản của bạn bị hạn chế quyền truy cập thông tin hồ sơ khách hàng.'
-              : 'Đã xảy ra lỗi trong quá trình xác thực phiên đăng nhập.'}
+              : error?.message || 'Đã xảy ra lỗi trong quá trình xác thực phiên đăng nhập.'}
           </p>
           <div className="route-guard__actions">
             {isForbidden && isLiveAdminEnabled() && (
               <Link className="admin-link-button" to="/admin">Vào trang quản trị</Link>
             )}
-            {!isForbidden && <Button onClick={retryBootstrap}>Thử lại</Button>}
-            <Button emphasis="outline" onClick={logout}>Đăng nhập tài khoản khác</Button>
+            {!isForbidden && !needsReauth && <Button onClick={retryBootstrap}>Thử lại</Button>}
+            <Button emphasis={needsReauth ? 'solid' : 'outline'} onClick={logout}>
+              {needsReauth ? 'Đăng nhập lại' : 'Đăng nhập tài khoản khác'}
+            </Button>
           </div>
         </div>
       </div>

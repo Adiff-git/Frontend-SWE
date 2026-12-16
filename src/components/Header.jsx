@@ -124,7 +124,7 @@ export default function Header({ cartCount = 0 }) {
               <Link className="header__account-btn" to="/admin">
                 Quản trị
               </Link>
-            ) : error?.status !== 403 ? (
+            ) : error?.status !== 403 && error?.code !== 'SESSION_RECOVERY_REQUIRED' ? (
               <button
                 type="button"
                 className="header__account-btn"
@@ -138,9 +138,9 @@ export default function Header({ cartCount = 0 }) {
               type="button"
               className="header__account-btn header__account-btn--logout"
               onClick={handleLogout}
-              title="Đăng xuất"
+              title={error?.code === 'SESSION_RECOVERY_REQUIRED' ? 'Đăng nhập lại' : 'Đăng xuất'}
             >
-              Đăng xuất
+              {error?.code === 'SESSION_RECOVERY_REQUIRED' ? 'Đăng nhập lại' : 'Đăng xuất'}
             </button>
           </div>
         )}

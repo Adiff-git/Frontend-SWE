@@ -9,9 +9,11 @@ import ForgotPasswordScreen from '../../src/features/customer/auth/ForgotPasswor
 import ResetPasswordScreen from '../../src/features/customer/auth/ResetPasswordScreen.jsx';
 import AccountSecurity from '../../src/features/customer/account/AccountSecurity.jsx';
 import LogoutConfirmDialog from '../../src/features/customer/account/LogoutConfirmDialog.jsx';
+import ProtectedRoute from '../../src/components/ProtectedRoute.jsx';
 import { tokens } from '../../src/api/tokenStore';
 import GoogleCallbackPage from '../../src/pages/Auth/GoogleCallbackPage';
 import { createEmailChallenge, exchangeGoogleCode } from '../../src/api/identity';
+import GuestRoute from '../../src/components/GuestRoute.jsx';
 
 vi.mock('../../src/api/auth', async (importOriginal) => {
   const actual = await importOriginal();
@@ -164,6 +166,45 @@ describe('Auth password reset and account deactivation screens', () => {
     const deactivateBtn = screen.getByRole('button', { name: /Vô hiệu hóa tài khoản/i });
     expect(deactivateBtn).toBeDisabled();
     expect(screen.getByText(/cần tạo mật khẩu ở mục phía trên trước khi vô hiệu hóa/i)).toBeInTheDocument();
+  });
+
+  it('ProtectedRoute and GuestRoute hide Retry and require re-login on SESSION_RECOVERY_REQUIRED', () => {
+    const recoveryAuth = makeAuthValue({
+      status: 'error',
+      isAuthenticated: false,
+      user: null,
+      error: {
+        status: 409,
+        code: 'SESSION_RECOVERY_REQUIRED',
+        type: 'server',
+        message: 'Không xác định được kết quả làm mới phiên. Vui lòng đăng nhập lại.',
+      },
+    });
+
+    const { unmount } = renderWithProviders(
+      <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/profile/info" element={<div>Private</div>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ['/profile/info'], authValue: recoveryAuth },
+    );
+
+    expect(screen.queryByRole('button', { name: /Thử lại/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đăng nhập lại/i })).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(
+      <Routes>
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<div>Login</div>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ['/login'], authValue: recoveryAuth },
+    );
+
+    expect(screen.queryByRole('button', { name: /Thử lại/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đăng nhập lại/i })).toBeInTheDocument();
   });
 
   it('LogoutConfirmDialog uses outline emphasis without variant attribute', () => {
