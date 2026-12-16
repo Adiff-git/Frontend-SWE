@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../../components/Button';
 import Dialog from '../../../components/Dialog';
 import FormField from '../../../components/FormField';
+import { listAdminCategories, listAllAdminTaxonomy } from '../../../api/adminCatalog';
 import {
   createAdminVoucher,
   getAdminVoucher,
@@ -61,6 +62,7 @@ function toInitialForm(voucher, supportsClaimableByCode) {
       validUntil: '',
       globalUsageLimit: '',
       perCustomerUsageLimit: '',
+      categoryId: '',
       enabled: true,
       ...(supportsClaimableByCode ? { claimableByCode: false } : {}),
     };
@@ -77,6 +79,7 @@ function toInitialForm(voucher, supportsClaimableByCode) {
     validUntil: isoToLocalDatetimeInput(def.validUntil),
     globalUsageLimit: def.globalUsageLimit != null ? String(def.globalUsageLimit) : '',
     perCustomerUsageLimit: def.perCustomerUsageLimit != null ? String(def.perCustomerUsageLimit) : '',
+    categoryId: def.categoryId || '',
     enabled: Boolean(def.enabled),
     ...(supportsClaimableByCode ? { claimableByCode: Boolean(def.claimableByCode) } : {}),
   };
@@ -86,10 +89,10 @@ function validateVoucherForm(form, { isFrozen, isEdit, baseline, supportsClaimab
   const title = form.title.trim();
   const description = form.description.trim();
 
-  if (!title || [...title].length > 200) {
+  if (!title || title.length > 200) {
     return { error: 'Tiêu đề voucher bắt buộc và tối đa 200 ký tự.' };
   }
-  if ([...description].length > 2000) {
+  if (description.length > 2000) {
     return { error: 'Mô tả tối đa 2000 ký tự.' };
   }
 
@@ -193,6 +196,7 @@ function validateVoucherForm(form, { isFrozen, isEdit, baseline, supportsClaimab
       validUntil,
       globalUsageLimit: globalLimit,
       perCustomerUsageLimit: perCustomerLimit,
+      categoryId: form.categoryId?.trim() || null,
       enabled: Boolean(form.enabled),
       ...(supportsClaimableByCode ? { claimableByCode: Boolean(form.claimableByCode) } : {}),
     },
@@ -251,6 +255,7 @@ function VoucherGrantDialog({ voucher, onClose }) {
           onChange={(e) => {
             setCustomerId(e.target.value);
             setFormError('');
+            if (grantMutation.error) grantMutation.reset();
           }}
           required
         />
@@ -277,7 +282,8 @@ function VoucherGrantDialog({ voucher, onClose }) {
   );
 }
 
-function VoucherEditorForm({ voucher, backTo }) {
+function VoucherEditorForm({ voucher, backTo, categories = [], categoriesError = null }) {
+  const { generation } = useAuth();
   const { notify } = useLiveAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -290,8 +296,21 @@ function VoucherEditorForm({ voucher, backTo }) {
 
   const [baseline, setBaseline] = useState(() => toInitialForm(voucher, supportsClaimableByCode));
   const [form, setForm] = useState(() => toInitialForm(voucher, supportsClaimableByCode));
+  const [prevFrozen, setPrevFrozen] = useState(isFrozen);
   const [validationError, setValidationError] = useState('');
   const [grantOpen, setGrantOpen] = useState(false);
+
+  if (isEdit && isFrozen && !prevFrozen) {
+    setPrevFrozen(true);
+    const serverInitial = toInitialForm(voucher, supportsClaimableByCode);
+    setBaseline(serverInitial);
+    setForm((prev) => ({
+      ...serverInitial,
+      title: prev.title,
+      description: prev.description,
+      ...(supportsClaimableByCode ? { claimableByCode: prev.claimableByCode } : {}),
+    }));
+  }
 
   const saveMutation = useMutation({
     mutationFn: (payload) =>
@@ -299,6 +318,7 @@ function VoucherEditorForm({ voucher, backTo }) {
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'vouchers'] });
       if (isEdit) {
+        queryClient.setQueryData(['admin', 'vouchers', 'detail', String(voucher.id), generation], saved);
         const nextSupportsClaimable = typeof saved?.definition?.claimableByCode === 'boolean';
         const nextInitial = toInitialForm(saved, nextSupportsClaimable);
         setBaseline(nextInitial);
@@ -314,7 +334,8 @@ function VoucherEditorForm({ voucher, backTo }) {
   const statusMutation = useMutation({
     mutationFn: (nextEnabled) => setAdminVoucherStatus(voucher.id, nextEnabled),
     onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'vouchers'] });
+      queryClient.setQueryData(['admin', 'vouchers', 'detail', String(voucher.id), generation], updated);
+      queryClient.invalidateQueries({ queryKey: ['admin', 'vouchers', 'list'] });
       setBaseline((prev) => ({ ...prev, enabled: Boolean(updated.definition?.enabled) }));
       setForm((prev) => ({ ...prev, enabled: Boolean(updated.definition?.enabled) }));
       notify(updated.definition?.enabled ? 'Đã kích hoạt voucher.' : 'Đã tạm tắt voucher.');
@@ -357,11 +378,15 @@ function VoucherEditorForm({ voucher, backTo }) {
   };
 
   const exampleAmount = 6000000;
-  const discountVal = Number(form.discountValue) || 0;
+  const rawDiscountVal = Number(form.discountValue);
+  const discountVal = Number.isFinite(rawDiscountVal) && rawDiscountVal > 0 ? rawDiscountVal : 0;
   const maxCap = form.maximumDiscount !== '' ? Number(form.maximumDiscount) : Infinity;
   const estimatedDiscount =
     form.discountType === 'PERCENTAGE'
-      ? Math.min((exampleAmount * discountVal) / 100, Number.isFinite(maxCap) ? maxCap : Infinity)
+      ? Math.min(
+          (exampleAmount * Math.min(discountVal, 100)) / 100,
+          Number.isFinite(maxCap) && maxCap >= 0 ? maxCap : Infinity,
+        )
       : Math.min(exampleAmount, discountVal);
 
   const canGrant = canGrantVoucher(voucher);
@@ -511,7 +536,25 @@ function VoucherEditorForm({ voucher, backTo }) {
                 disabled={isFrozen || isMutating}
                 onChange={(e) => updateField('perCustomerUsageLimit', e.target.value)}
               />
+
+              <FormField
+                as="select"
+                label="Danh mục áp dụng"
+                hint="Để trống sẽ áp dụng cho mọi sản phẩm; nếu chọn danh mục sẽ áp dụng cho danh mục đó và các danh mục con."
+                value={form.categoryId}
+                disabled={isFrozen || isMutating}
+                onChange={(e) => updateField('categoryId', e.target.value)}
+              >
+                <option value="">Tất cả sản phẩm</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                ))}
+                {form.categoryId && !categories.some((cat) => cat.id === form.categoryId) && (
+                  <option value={form.categoryId}>Danh mục ({form.categoryId})</option>
+                )}
+              </FormField>
             </div>
+            {categoriesError && <AdminErrorAlert error={categoriesError} />}
           </Panel>
 
           <Panel title="Thời gian hiệu lực" description="Để trống nếu áp dụng vô thời hạn.">
@@ -667,8 +710,18 @@ export default function LiveVouchersScreen({ create = false }) {
   const rawSort = params.get('sort') || 'NEWEST';
   const sort = VALID_VOUCHER_SORTS.has(rawSort) ? rawSort : 'NEWEST';
 
-  const invalidQuery = Boolean(q) && [...q].length > 200;
+  const invalidQuery = Boolean(q) && q.length > 200;
   const hasPageError = invalidPage || invalidOffset;
+
+  const categoriesQuery = useQuery({
+    queryKey: ['admin', 'categories', 'all', generation],
+    queryFn: ({ signal }) => listAllAdminTaxonomy(listAdminCategories, { sort: 'name,asc', signal }),
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+
+  const categories = categoriesQuery.data?.items || [];
+  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
 
   const detailQuery = useQuery({
     queryKey: ['admin', 'vouchers', 'detail', voucherId, generation],
@@ -734,7 +787,15 @@ export default function LiveVouchersScreen({ create = false }) {
   };
 
   if (create) {
-    return <VoucherEditorForm key="create" voucher={null} backTo={backTo} />;
+    return (
+      <VoucherEditorForm
+        key="create"
+        voucher={null}
+        backTo={backTo}
+        categories={categories}
+        categoriesError={categoriesQuery.error}
+      />
+    );
   }
 
   if (voucherId) {
@@ -765,7 +826,15 @@ export default function LiveVouchersScreen({ create = false }) {
         </Empty>
       );
     }
-    return <VoucherEditorForm key={voucher.id} voucher={voucher} backTo={backTo} />;
+    return (
+      <VoucherEditorForm
+        key={voucher.id}
+        voucher={voucher}
+        backTo={backTo}
+        categories={categories}
+        categoriesError={categoriesQuery.error}
+      />
+    );
   }
 
   const data = listQuery.data;
@@ -932,7 +1001,15 @@ export default function LiveVouchersScreen({ create = false }) {
                       >
                         {def?.title || def?.code}
                       </Link>
-                      <small className="admin-block-muted">{def?.code}</small>
+                      <small className="admin-block-muted">
+                        {def?.code}
+                        {typeof def?.claimableByCode === 'boolean'
+                          ? ` · ${def.claimableByCode ? 'Nhập mã' : 'Cấp trực tiếp'}`
+                          : ''}
+                        {def?.categoryId
+                          ? ` · Danh mục: ${categoryNameById.get(def.categoryId) || def.categoryId}`
+                          : ''}
+                      </small>
                     </td>
                     <td>
                       <strong>{formatDiscountSummary(def)}</strong>
