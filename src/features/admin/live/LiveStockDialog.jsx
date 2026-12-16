@@ -27,6 +27,17 @@ import {
 
 const POSITIVE_INT = /^[1-9][0-9]*$/;
 const NONZERO_INT = /^-?[1-9][0-9]*$/;
+const MAX_JAVA_LONG = 9223372036854775807n;
+const MIN_JAVA_LONG = -9223372036854775808n;
+
+function isWithinJavaLong(trimmed) {
+  try {
+    const val = BigInt(trimmed);
+    return val >= MIN_JAVA_LONG && val <= MAX_JAVA_LONG;
+  } catch {
+    return false;
+  }
+}
 
 export default function LiveStockDialog({ variantId, initialVariant, onClose, onSaved }) {
   const { generation } = useAuth();
@@ -90,7 +101,7 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
   useEffect(() => {
     if (settledSuccess && observedPendingOpIdRef.current === settledSuccess.operationId) {
       observedPendingOpIdRef.current = null;
-      clearPendingStockSuccess(generation, variantId, settledSuccess.operationId);
+      if (!clearPendingStockSuccess(generation, variantId, settledSuccess.operationId)) return;
       const { result } = settledSuccess;
       const { notify: notifyFn, onSaved: onSavedFn, onClose: onCloseFn, sku } = callbacksRef.current;
       notifyFn(
@@ -126,7 +137,7 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
       }),
     onSuccess: (result, cmd) => {
       observedPendingOpIdRef.current = null;
-      clearPendingStockSuccess(generation, variantId, cmd.operationId);
+      if (!clearPendingStockSuccess(generation, variantId, cmd.operationId)) return;
       notify(
         `Đã cập nhật tồn kho SKU ${variant?.sku || ''}: còn ${result.onHandAfter} (khả dụng ${result.availableAfter}).`,
       );
@@ -166,26 +177,39 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
     }
 
     const trimmedDelta = displayDelta.trim();
-    if (activeMode === 'replenish' && !POSITIVE_INT.test(trimmedDelta)) {
-      setValidationError('Số lượng nhập thêm phải là số nguyên dương (vd: 10).');
+    const trimmedReason = displayReason.trim();
+    if (variant?.productStatus === 'ARCHIVED') {
+      setValidationError('Không thể điều chỉnh tồn kho cho sản phẩm đã lưu trữ.');
+      return;
+    }
+    if (variant?.stockStatus === 'UNAVAILABLE') {
+      setValidationError('Biến thể chưa có bản ghi tồn kho khả dụng.');
+      return;
+    }
+    if (activeMode === 'replenish' && (!POSITIVE_INT.test(trimmedDelta) || !isWithinJavaLong(trimmedDelta))) {
+      setValidationError('Số lượng nhập thêm phải là số nguyên dương hợp lệ (trong giới hạn 64-bit).');
       return;
     }
     if (activeMode === 'correct') {
-      if (!NONZERO_INT.test(trimmedDelta)) {
-        setValidationError('Số lượng điều chỉnh phải là số nguyên khác 0 (vd: 5 hoặc -2).');
+      if (!NONZERO_INT.test(trimmedDelta) || !isWithinJavaLong(trimmedDelta)) {
+        setValidationError('Số lượng điều chỉnh phải là số nguyên khác 0 hợp lệ (vd: 5 hoặc -2).');
         return;
       }
-      if (!displayReason.trim()) {
+      if (!trimmedReason) {
         setValidationError('Điều chỉnh kiểm kê bắt buộc phải nhập lý do.');
         return;
       }
+    }
+    if ([...trimmedReason].length > 500) {
+      setValidationError('Lý do / ghi chú tối đa 500 ký tự.');
+      return;
     }
 
     const cmd = {
       operationId,
       mode: activeMode,
       delta: trimmedDelta,
-      reason: displayReason.trim(),
+      reason: trimmedReason,
     };
     mutation.mutate(cmd);
   };
@@ -238,7 +262,8 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
   };
 
   let previewAfter = null;
-  if (variant?.onHand != null && NONZERO_INT.test(displayDelta.trim())) {
+  let previewBelowFloor = false;
+  if (variant?.onHand != null && NONZERO_INT.test(displayDelta.trim()) && isWithinJavaLong(displayDelta.trim())) {
     if (activeMode === 'replenish' && POSITIVE_INT.test(displayDelta.trim())) {
       try {
         previewAfter = (BigInt(variant.onHand) + BigInt(displayDelta.trim())).toString();
@@ -247,12 +272,19 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
       }
     } else if (activeMode === 'correct') {
       try {
-        previewAfter = (BigInt(variant.onHand) + BigInt(displayDelta.trim())).toString();
+        const afterBig = BigInt(variant.onHand) + BigInt(displayDelta.trim());
+        previewAfter = afterBig.toString();
+        if (variant?.reserved != null && afterBig < BigInt(variant.reserved)) {
+          previewBelowFloor = true;
+        }
       } catch {
         previewAfter = null;
       }
     }
   }
+
+  const isMutationBlocked =
+    variant?.productStatus === 'ARCHIVED' || variant?.stockStatus === 'UNAVAILABLE';
 
   return (
     <Dialog
@@ -316,6 +348,7 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
         {previewAfter !== null && (
           <p className="admin-stock-result">
             Dự kiến hiện có sau thao tác: <strong>{previewAfter}</strong>
+            {previewBelowFloor ? ' (Thấp hơn lượng đang giữ chỗ — máy chủ sẽ từ chối)' : ''}
           </p>
         )}
 
@@ -368,7 +401,7 @@ export default function LiveStockDialog({ variantId, initialVariant, onClose, on
               Bắt đầu thao tác mới
             </Button>
           )}
-          <Button type="submit" size="compact" disabled={isInFlight}>
+          <Button type="submit" size="compact" disabled={isInFlight || (!isUncertain && isMutationBlocked)}>
             {isInFlight
               ? 'Đang lưu…'
               : isUncertain
