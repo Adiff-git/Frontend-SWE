@@ -47,7 +47,7 @@ function App({ googleCallback }) {
       <Routes>
         <Route path="/auth/google/callback" element={<GoogleCallbackPage callback={googleCallback} />} />
         <Route path="/auth/google/error" element={<GoogleCallbackPage callback={googleCallback} />} />
-        {/* Auth routes with GuestRoute protection */}
+        {/* Auth routes */}
         <Route element={<AuthLayout />}>
           <Route element={<GuestRoute />}>
             <Route path="/login" element={<LoginPage />} />
@@ -55,9 +55,12 @@ function App({ googleCallback }) {
             <Route path="/signup/verify" element={<SignupVerifyPage />} />
             <Route path="/register" element={<Navigate to="/signup" replace />} />
             <Route path="/register/verify" element={<Navigate to="/signup/verify" replace />} />
-            <Route path="/login/forget" element={<ForgotPassPage />} />
-            <Route path="/login/reset" element={<ResetPassPage />} />
           </Route>
+          {/* Password reset request & link work regardless of stale/active browser session */}
+          <Route path="/forgot-password" element={<ForgotPassPage />} />
+          <Route path="/login/forget" element={<ForgotPassPage />} />
+          <Route path="/reset-password" element={<ResetPassPage />} />
+          <Route path="/login/reset" element={<ResetPassPage />} />
         </Route>
 
         {/* Customer Storefront layout */}
