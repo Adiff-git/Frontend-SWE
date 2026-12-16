@@ -65,6 +65,7 @@ export default function LiveCancellationRequestsScreen() {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'cancellation-requests'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'customers'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sales'] });
       const creditText = updated?.creditedVnd != null ? ` (${money(updated.creditedVnd)} vào ví điểm)` : '';

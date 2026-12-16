@@ -53,6 +53,8 @@ function LiveOrderDetail({ orderId }) {
       updateAdminOrderStatus(orderId, { status, reason: cancelReason }),
     onSuccess: (_, { status }) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'customers'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sales'] });
       notify(status === 'COMPLETED' ? 'Đã hoàn tất đơn hàng.' : 'Đã hủy đơn hàng.');
       setActionType(null);
@@ -398,7 +400,9 @@ function LiveOrderDetail({ orderId }) {
               </div>
             ) : (
               <p className="admin-helper">
-                Đơn hàng đang ở trạng thái kết thúc ({ORDER_STATUS_LABELS[order.status] || order.status}).
+                {['COMPLETED', 'CANCELLED', 'FAILED'].includes(order.status)
+                  ? `Đơn hàng đang ở trạng thái kết thúc (${ORDER_STATUS_LABELS[order.status] || order.status}).`
+                  : `Không có thao tác chuyển trạng thái khả dụng cho đơn hàng ở trạng thái ${ORDER_STATUS_LABELS[order.status] || order.status}.`}
               </p>
             )}
           </Panel>
