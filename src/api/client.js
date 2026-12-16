@@ -410,7 +410,7 @@ export function assertSession(generation) {
 }
 
 async function request(path, { method = 'GET', body, rawBody = false, params, headers, auth = true,
-  autoRefresh = true, withHeaders = false, signal, credentials, expectedStatus } = {}) {
+  autoRefresh = true, withHeaders = false, signal, credentials, expectedStatus, responseType = 'json' } = {}) {
   const generation = tokens.getGeneration();
   const options = { method, body, rawBody, headers, auth, signal, credentials };
   const url = buildUrl(path, params);
@@ -425,7 +425,14 @@ async function request(path, { method = 'GET', body, rawBody = false, params, he
       onSessionExpired();
     }
   }
-  const data = await parse(res);
+  let data;
+  if (res.ok && responseType === 'text') {
+    data = typeof res.text === 'function' ? await res.text() : '';
+  } else if (res.ok && responseType === 'blob') {
+    data = typeof res.blob === 'function' ? await res.blob() : null;
+  } else {
+    data = await parse(res);
+  }
   if (auth) assertSession(generation);
   if (!res.ok) throw toError(res, data);
   if (expectedStatus && res.status !== expectedStatus) {
