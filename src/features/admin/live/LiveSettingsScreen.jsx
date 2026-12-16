@@ -145,6 +145,7 @@ function buildPreparedPayload(draft, expectedVersion) {
     payload.paymentMethods = draft.paymentMethods.map((pm) => ({
       code: pm.code,
       enabled: Boolean(pm.enabled),
+      integrationAvailable: pm.integrationAvailable,
     }));
   }
   return payload;

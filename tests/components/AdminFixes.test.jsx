@@ -208,3 +208,41 @@ it('shows zero savings when the sample order misses the voucher threshold', asyn
   await user.type(minimum, '7000000');
   expect(preview).toHaveTextContent(/^0₫$/);
 });
+
+it('LiveSettingsScreen blocks saving when only unconfigured payment methods remain enabled', async () => {
+  const user = userEvent.setup();
+  getAdminStoreSettings.mockResolvedValueOnce({
+    version: 1,
+    updatedAt: '2026-12-16T00:00:00Z',
+    updatedBy: 1,
+    store: { name: 'Chạm Tech', hotline: '19001234', email: 'hello@chamtech.vn' },
+    branches: [],
+    banners: [],
+    featuredProductIds: [],
+    featuredProducts: [],
+    shippingFee: 30000,
+    paymentMethods: [
+      { code: 'COD', name: 'Thanh toán khi nhận hàng', enabled: true, integrationAvailable: true },
+      { code: 'VNPAY', name: 'VNPay', enabled: false, integrationAvailable: false },
+    ],
+  });
+
+  renderWithProviders(
+    <LiveAdminContext.Provider value={{ notify: vi.fn(), notice: null }}>
+      <LiveSettingsScreen />
+    </LiveAdminContext.Provider>,
+    {
+      initialEntries: ['/admin/settings'],
+      authValue: makeAuthValue({ generation: 9 }),
+    },
+  );
+
+  expect(await screen.findByDisplayValue('Chạm Tech')).toBeInTheDocument();
+  const checkboxes = screen.getAllByRole('checkbox');
+  await user.click(checkboxes[0]); // disable COD
+  await user.click(checkboxes[1]); // enable unconfigured VNPAY
+  await user.click(screen.getByRole('button', { name: /Lưu cấu hình/i }));
+
+  expect(await screen.findByText(/phương thức thanh toán đã sẵn sàng tích hợp/i)).toBeInTheDocument();
+  expect(replaceAdminStoreSettings).not.toHaveBeenCalled();
+});

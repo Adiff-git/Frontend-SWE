@@ -1116,6 +1116,8 @@ export function validateStoreSettingsDraft(draft) {
     } else {
       const seenCodes = new Set();
       let anyEnabled = false;
+      let hasAnyIntegrationAvailable = false;
+      let anyAvailableEnabled = false;
       draft.paymentMethods.forEach((pm, index) => {
         const code = String(pm?.code ?? '').trim().toUpperCase();
         if (!/^[A-Z][A-Z0-9_]*$/.test(code)) {
@@ -1125,10 +1127,19 @@ export function validateStoreSettingsDraft(draft) {
         } else {
           seenCodes.add(code);
         }
-        if (pm?.enabled) anyEnabled = true;
+        const integrationReady = pm?.integrationAvailable !== false;
+        if (integrationReady) hasAnyIntegrationAvailable = true;
+        if (pm?.enabled) {
+          anyEnabled = true;
+          if (integrationReady) anyAvailableEnabled = true;
+        }
       });
       if (!anyEnabled) {
         errors.push('Phải giữ ít nhất một phương thức thanh toán đang bật.');
+      } else if (hasAnyIntegrationAvailable && !anyAvailableEnabled) {
+        errors.push(
+          'Phải giữ ít nhất một phương thức thanh toán đã sẵn sàng tích hợp đang bật để khách hàng có thể đặt hàng.',
+        );
       }
     }
   }

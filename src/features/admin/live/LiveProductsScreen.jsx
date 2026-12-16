@@ -11,11 +11,14 @@ import {
   transitionAdminProduct,
 } from '../../../api/adminCatalog';
 import useAuth from '../../../hooks/useAuth';
-import { PRODUCT_STATUS_LABELS, PRODUCT_STATUS_TONES } from '../adminErrors';
+import { isValidUuid, PRODUCT_STATUS_LABELS, PRODUCT_STATUS_TONES } from '../adminErrors';
 import { AdminTable, Alert, Badge, Empty, Icon, PageHeading, Pagination, Panel } from '../shared';
 import { useListState, useUrlSyncedInput } from '../useListState';
 import { AdminErrorAlert } from './LiveShared';
 import { useLiveAdmin } from './liveAdminContext';
+
+const ALLOWED_PRODUCT_STATUSES = new Set(['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'ARCHIVED']);
+const ALLOWED_PRODUCT_SORTS = new Set(['name,asc', 'name,desc', 'id,asc', 'id,desc']);
 
 const NEXT_ACTION = {
   DRAFT: { action: 'publish', label: 'Đăng bán' },
@@ -37,11 +40,15 @@ export default function LiveProductsScreen() {
   const [pendingTransition, setPendingTransition] = useState(null);
 
   const q = params.get('q') || '';
-  const status = params.get('status') || '';
-  const categoryId = params.get('category') || '';
+  const rawStatus = params.get('status') || '';
+  const status = ALLOWED_PRODUCT_STATUSES.has(rawStatus) ? rawStatus : '';
+  const rawCategoryId = params.get('category') || '';
+  const categoryId = isValidUuid(rawCategoryId) ? rawCategoryId : '';
   const includeDescendants = params.get('descendants') === 'true';
-  const brandId = params.get('brand') || '';
-  const sort = params.get('sort') || 'name,asc';
+  const rawBrandId = params.get('brand') || '';
+  const brandId = isValidUuid(rawBrandId) ? rawBrandId : '';
+  const rawSort = params.get('sort') || '';
+  const sort = ALLOWED_PRODUCT_SORTS.has(rawSort) ? rawSort : 'name,asc';
 
   const search = useUrlSyncedInput(
     q,

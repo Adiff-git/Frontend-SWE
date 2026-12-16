@@ -282,7 +282,14 @@ function VoucherGrantDialog({ voucher, onClose }) {
   );
 }
 
-function VoucherEditorForm({ voucher, backTo, categories = [], categoriesError = null }) {
+function VoucherEditorForm({
+  voucher,
+  backTo,
+  categories = [],
+  categoriesError = null,
+  onReload = null,
+  isReloading = false,
+}) {
   const { generation } = useAuth();
   const { notify } = useLiveAdmin();
   const queryClient = useQueryClient();
@@ -344,6 +351,21 @@ function VoucherEditorForm({ voucher, backTo, categories = [], categoriesError =
 
   const isMutating = saveMutation.isPending || statusMutation.isPending;
 
+  const handleReload = async () => {
+    if (!onReload || isMutating || isReloading) return;
+    const result = await onReload();
+    if (result?.error || !result?.data) return;
+    const latest = result.data;
+    const nextSupportsClaimable = typeof latest?.definition?.claimableByCode === 'boolean';
+    const nextInitial = toInitialForm(latest, nextSupportsClaimable);
+    setBaseline(nextInitial);
+    setForm(nextInitial);
+    setPrevFrozen(Boolean(latest.grantCount > 0 || latest.redeemedCount > 0));
+    setValidationError('');
+    saveMutation.reset();
+    statusMutation.reset();
+  };
+
   const updateField = (key, value) => {
     if (isMutating) return;
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -403,6 +425,17 @@ function VoucherEditorForm({ voucher, backTo, categories = [], categoriesError =
             : 'Khởi tạo mã giảm giá áp dụng cho đơn hàng.'
         }
       >
+        {isEdit && onReload && (
+          <Button
+            type="button"
+            size="compact"
+            emphasis="outline"
+            disabled={isMutating || isReloading}
+            onClick={handleReload}
+          >
+            {isReloading ? 'Đang làm mới…' : 'Làm mới'}
+          </Button>
+        )}
         <Link className="admin-link-button admin-link-button--outline" to={backTo}>
           Về danh sách
         </Link>
@@ -422,8 +455,22 @@ function VoucherEditorForm({ voucher, backTo, categories = [], categoriesError =
       <form className="admin-editor" onSubmit={handleSubmit} noValidate>
         <div className="admin-editor-main">
           {validationError && <Alert>{validationError}</Alert>}
-          {saveMutation.error && <AdminErrorAlert error={saveMutation.error} />}
-          {statusMutation.error && <AdminErrorAlert error={statusMutation.error} />}
+          {saveMutation.error && (
+            <AdminErrorAlert
+              error={saveMutation.error}
+              onReload={isEdit && onReload ? handleReload : undefined}
+              onRetry={isEdit && onReload ? handleReload : undefined}
+              retryLabel="Tải lại dữ liệu mới nhất"
+            />
+          )}
+          {statusMutation.error && (
+            <AdminErrorAlert
+              error={statusMutation.error}
+              onReload={isEdit && onReload ? handleReload : undefined}
+              onRetry={isEdit && onReload ? handleReload : undefined}
+              retryLabel="Tải lại dữ liệu mới nhất"
+            />
+          )}
 
           <Panel title="Thông tin cơ bản">
             <div className="admin-field-grid">
@@ -833,6 +880,8 @@ export default function LiveVouchersScreen({ create = false }) {
         backTo={backTo}
         categories={categories}
         categoriesError={categoriesQuery.error}
+        onReload={() => detailQuery.refetch()}
+        isReloading={detailQuery.isFetching}
       />
     );
   }
