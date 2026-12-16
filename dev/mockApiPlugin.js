@@ -69,10 +69,16 @@ let accessTokens = new Map();
 let registrations = new Map();
 let challenges = new Map();
 let proofs = new Map();
-// Development-only mailbox fixture; no HTTP endpoint exposes verification codes.
+let resetTokens = new Map();
+// Development-only mailbox fixtures; no HTTP endpoint exposes verification codes or reset tokens.
 export const MOCK_VERIFICATION_CODE = '000123';
+export const MOCK_RESET_TOKEN = 'mock-reset-token-0123456789abcdef0123456789';
 const secret = () => crypto.randomBytes(32).toString('base64url');
-const validPassword = (value) => typeof value === 'string' && [...value].length >= 8 && Buffer.byteLength(value, 'utf8') <= 72;
+const validPassword = (value) =>
+  typeof value === 'string' &&
+  value.trim().length > 0 &&
+  [...value].length >= 8 &&
+  Buffer.byteLength(value, 'utf8') <= 72;
 const validEmail = (value) => typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) && [...value.trim()].length <= 254;
 function json(res, status, body) {
   res.statusCode = status;
@@ -104,6 +110,7 @@ export function resetMockDb() {
   registrations.clear();
   challenges.clear();
   proofs.clear();
+  resetTokens.clear();
 }
 
 // Initial seed
@@ -250,7 +257,7 @@ export function createMockApiMiddleware() {
     // Intercept only in-scope endpoints
     const isAddressRoute =
       pathname === '/api/me/addresses' || /^\/api\/me\/addresses\/\d+$/.test(pathname);
-    const identityRoute = /^(\/api\/auth\/registration-verifications\/|\/api\/me\/(email-verification-challenges|reauthentications|google-|password)|\/api\/auth\/(google-|password)|\/api\/image-uploads)/.test(pathname);
+    const identityRoute = /^(\/api\/auth\/registration-verifications\/|\/api\/auth\/password-reset(\/request)?$|\/api\/auth\/account\/deactivate$|\/api\/me\/(email-verification-challenges|reauthentications|google-|password)|\/api\/auth\/(google-|password)|\/api\/image-uploads)/.test(pathname);
     const inScope =
       identityRoute ||
       (pathname === '/api/auth/register' && method === 'POST') ||
@@ -294,6 +301,37 @@ export function createMockApiMiddleware() {
         registrations.delete(body.registrationCredential);
         return issue(res, id, 201);
       }
+      if (pathname === '/api/auth/password-reset/request' && method === 'POST') {
+        const body = await readJsonBody(req);
+        if (!body || !validEmail(body.email)) {
+          return problemJson(res, 400, 'Bad Request', 'Invalid email address.', pathname);
+        }
+        const email = body.email.trim().toLowerCase();
+        const user = users.find((u) => u.email?.toLowerCase() === email && u.accountStatus === 'ACTIVE');
+        if (user) {
+          for (const [tok, entry] of resetTokens) if (entry.userId === user.id) resetTokens.delete(tok);
+          resetTokens.set(MOCK_RESET_TOKEN, { userId: user.id, expiresAt: Date.now() + 30 * 60 * 1000 });
+        }
+        return json(res, 202);
+      }
+      if (pathname === '/api/auth/password-reset' && method === 'POST') {
+        const body = await readJsonBody(req);
+        if (!body || typeof body.token !== 'string' || !body.token.trim() || typeof body.newPassword !== 'string') {
+          return problemJson(res, 400, 'Bad Request', 'Invalid reset payload.', pathname);
+        }
+        if (!validPassword(body.newPassword)) {
+          return problemJson(res, 400, 'Bad Request', 'Password must have at least 8 characters and at most 72 UTF-8 bytes', pathname);
+        }
+        const entry = resetTokens.get(body.token.trim());
+        const user = entry ? users.find((u) => u.id === entry.userId && u.accountStatus === 'ACTIVE') : null;
+        if (!entry || entry.expiresAt <= Date.now() || !user) {
+          return problemJson(res, 422, 'Unprocessable Entity', 'The reset link is invalid or has expired', pathname, {}, 'RESET_TOKEN_INVALID');
+        }
+        resetTokens.delete(body.token.trim());
+        user.password = body.newPassword;
+        for (const session of sessions.values()) if (session.userId === user.id) revokeSession(session.sessionId);
+        return json(res, 204);
+      }
       if (identityRoute) {
         if (/google-.*attempts|google-code-exchanges|image-uploads/.test(pathname)) return problemJson(res, 503, 'Service Unavailable', 'This local mock does not emulate Google or object storage. Use a configured backend.', pathname);
         const user = authenticate(req);
@@ -305,7 +343,7 @@ export function createMockApiMiddleware() {
           const recentAuthProof = secret();
           const expiresAt = new Date(Date.now() + 300000).toISOString();
           proofs.set(recentAuthProof, { userId: user.id, sessionId: accessTokens.get(req.headers.authorization.slice(7))?.sessionId, operation: body.operation, expiresAt });
-          return json(res, 201, { recentAuthProof, expiresAt });
+          return json(res, 200, { recentAuthProof, expiresAt });
         }
         if (pathname === '/api/me/email-verification-challenges' && method === 'POST') {
           const body = await readJsonBody(req);
@@ -341,9 +379,30 @@ export function createMockApiMiddleware() {
         }
         if (pathname === '/api/auth/password' && method === 'PUT') {
           const body = await readJsonBody(req);
-          if (body.currentPassword !== user.password || !validPassword(body.newPassword) || body.newPassword === user.password) return problemJson(res, 400, 'Bad Request', 'Invalid password change.', pathname);
+          if (body.currentPassword !== user.password) {
+            return problemJson(res, 400, 'Bad Request', 'Current password is incorrect', pathname);
+          }
+          if (!validPassword(body.newPassword)) {
+            return problemJson(res, 400, 'Bad Request', 'Password must have at least 8 characters and at most 72 UTF-8 bytes', pathname);
+          }
+          if (body.newPassword === user.password) {
+            return problemJson(res, 400, 'Bad Request', 'New password must be different', pathname);
+          }
           user.password = body.newPassword;
           for (const session of sessions.values()) if (session.userId === user.id) revokeSession(session.sessionId);
+          return json(res, 204);
+        }
+        if (pathname === '/api/auth/account/deactivate' && method === 'POST') {
+          const body = await readJsonBody(req);
+          if (!user.password) {
+            return problemJson(res, 409, 'Conflict', 'Set a password before deactivating the account', pathname, {}, 'PASSWORD_REQUIRED');
+          }
+          if (!body || body.currentPassword !== user.password) {
+            return problemJson(res, 400, 'Bad Request', 'Current password is incorrect', pathname);
+          }
+          user.accountStatus = 'INACTIVE';
+          for (const session of sessions.values()) if (session.userId === user.id) revokeSession(session.sessionId);
+          for (const [tok, entry] of resetTokens) if (entry.userId === user.id) resetTokens.delete(tok);
           return json(res, 204);
         }
         return problemJson(res, 503, 'Service Unavailable', 'Operation requires the identity backend.', pathname);
@@ -378,6 +437,12 @@ export function createMockApiMiddleware() {
         // Password matching: exact without trimming or normalization
         if (!user || user.password !== password) {
           return problemJson(res, 401, 'Unauthorized', 'Invalid credentials.', pathname);
+        }
+        if (user.accountStatus === 'INACTIVE') {
+          user.accountStatus = 'ACTIVE';
+        }
+        if (user.accountStatus !== 'ACTIVE') {
+          return problemJson(res, 401, 'Unauthorized', 'Account is not active.', pathname);
         }
 
         const tokenData = generateTokens(user.id);
