@@ -71,10 +71,14 @@ function AuthForm({ signup, destination }) {
           <h1 ref={successHeading} tabIndex={-1}>
             {signup ? 'Tạo tài khoản thành công' : 'Đăng nhập thành công'}
           </h1>
-          <p>Đang chuyển hướng…</p>
+          {!form.completionError && <p>Đang chuyển hướng…</p>}
           {form.completionError && <p role="alert">{form.completionError}</p>}
         </div>
-        {form.completionError && <Button onClick={form.retryProfile} loading={form.pending}>Thử lưu tên lại</Button>}
+        {form.completionError && (
+          <Button onClick={form.retryProfile} loading={form.pending}>
+            {signup ? 'Thử lưu tên lại' : 'Thử tải lại hồ sơ'}
+          </Button>
+        )}
         <Link
           className="auth-form__continue"
           to={destination}

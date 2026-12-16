@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import useAuth from '../../../hooks/useAuth';
 import { authErrorMessage, googleAuthErrorMessage, validateAuth } from './authValidation';
 import { beginGoogle } from './googleFlow';
+import { isLiveAdminEnabled } from './navigation';
 import { signupSessionStore } from './signupSessionStore';
 
 export default function useAuthForm(signup, destination = '/') {
@@ -75,6 +76,25 @@ export default function useAuthForm(signup, destination = '/') {
         });
         setAuthenticated(true);
         if (result.profileError) {
+          if (result.profileError.status === 403 && isLiveAdminEnabled()) {
+            const target =
+              destination === '/admin' || destination.startsWith('/admin/')
+                ? destination
+                : '/admin';
+            auth.setCompletingAuth(false);
+            navigate(target, { replace: true });
+            return;
+          }
+          setCompletionError(
+            'Đã đăng nhập nhưng chưa tải được hồ sơ. Bạn có thể thử tải lại ở trang tiếp theo.',
+          );
+          return;
+        }
+      } else if (action === 'profile') {
+        setCompletionError(null);
+        try {
+          await auth.refreshProfile();
+        } catch {
           setCompletionError(
             'Đã đăng nhập nhưng chưa tải được hồ sơ. Bạn có thể thử tải lại ở trang tiếp theo.',
           );

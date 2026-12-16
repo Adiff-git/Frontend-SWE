@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
+import { isLiveAdminEnabled } from '../features/customer/auth/navigation';
 import useLogoutConfirmation from '../features/customer/account/useLogoutConfirmation';
 import logo from '../assets/auth/logo.png';
 import grid from '../assets/auth/grid.svg';
@@ -12,7 +13,7 @@ import './Header.css';
 export default function Header() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, status, retryBootstrap } = useAuth();
+  const { user, status, error, retryBootstrap } = useAuth();
   const { requestLogout } = useLogoutConfirmation();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [failedImageUrl, setFailedImageUrl] = useState(null);
@@ -114,14 +115,20 @@ export default function Header() {
 
         {status === 'error' && (
           <div className="header__account header__account--error">
-            <button
-              type="button"
-              className="header__account-btn"
-              onClick={retryBootstrap}
-              title="Không thể tải phiên. Bấm để thử lại."
-            >
-              Thử lại
-            </button>
+            {error?.status === 403 && isLiveAdminEnabled() ? (
+              <Link className="header__account-btn" to="/admin">
+                Quản trị
+              </Link>
+            ) : error?.status !== 403 ? (
+              <button
+                type="button"
+                className="header__account-btn"
+                onClick={retryBootstrap}
+                title="Không thể tải phiên. Bấm để thử lại."
+              >
+                Thử lại
+              </button>
+            ) : null}
             <button
               type="button"
               className="header__account-btn header__account-btn--logout"
