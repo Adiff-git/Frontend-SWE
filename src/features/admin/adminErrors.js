@@ -115,6 +115,53 @@ export const VOUCHER_DISCOUNT_TYPE_LABELS = {
   FIXED_AMOUNT: 'Số tiền cố định (VND)',
 };
 
+export const PAYMENT_STATUS_LABELS = {
+  UNPAID: 'Chưa thanh toán',
+  PAID: 'Đã thanh toán',
+  VOID: 'Đã vô hiệu',
+  REFUNDED: 'Đã hoàn tiền',
+};
+
+export const PAYMENT_STATUS_TONES = {
+  UNPAID: 'warning',
+  PAID: 'success',
+  VOID: 'neutral',
+  REFUNDED: 'brand',
+};
+
+export const PAYMENT_METHOD_LABELS = {
+  COD: 'Thanh toán khi nhận hàng (COD)',
+  VNPAY: 'VNPay',
+};
+
+export const CANCELLATION_STATE_LABELS = {
+  REQUESTED: 'Chờ duyệt',
+  REFUNDED: 'Đã duyệt & hoàn điểm',
+  REJECTED: 'Đã từ chối',
+};
+
+export const CANCELLATION_STATE_TONES = {
+  REQUESTED: 'warning',
+  REFUNDED: 'success',
+  REJECTED: 'neutral',
+};
+
+export const POINT_ENTRY_TYPE_LABELS = {
+  ORDER_SPEND: 'Chi tiêu đơn hàng',
+  HOLD_RELEASE: 'Hoàn giữ chỗ điểm',
+  PAYMENT_CREDIT: 'Bồi hoàn thanh toán',
+  ORDER_REFUND: 'Hoàn điểm hủy đơn',
+  CASH_OUT: 'Rút tiền mặt tại cửa hàng',
+};
+
+export const POINT_ENTRY_TYPE_TONES = {
+  ORDER_SPEND: 'neutral',
+  HOLD_RELEASE: 'brand',
+  PAYMENT_CREDIT: 'success',
+  ORDER_REFUND: 'success',
+  CASH_OUT: 'warning',
+};
+
 const CODE_MESSAGES = {
   CATALOG_STALE_VERSION: 'Dữ liệu đã thay đổi trên máy chủ. Tải lại phiên bản mới nhất trước khi lưu.',
   CATALOG_INVALID_TRANSITION: 'Không thể chuyển trạng thái sản phẩm từ trạng thái hiện tại.',
@@ -127,21 +174,30 @@ const CODE_MESSAGES = {
   CATALOG_VALIDATION_FAILED: 'Dữ liệu không hợp lệ theo quy tắc nghiệp vụ.',
   CATALOG_CONCURRENT_CONFLICT: 'Dữ liệu đang được cập nhật đồng thời. Vui lòng tải lại và thử lại.',
   CATALOG_RESOURCE_NOT_FOUND: 'Không tìm thấy bản ghi yêu cầu.',
+  CATALOG_INVALID_REQUEST: 'Yêu cầu danh mục không hợp lệ.',
   INVENTORY_ARCHIVED: 'Không thể điều chỉnh tồn kho cho sản phẩm đã lưu trữ.',
   INVENTORY_BALANCE_UNAVAILABLE: 'Biến thể chưa có bản ghi tồn kho khả dụng.',
   INVENTORY_RESERVATION_FLOOR: 'Số lượng điều chỉnh làm tồn kho xuống thấp hơn lượng đang giữ chỗ.',
   INVENTORY_OPERATION_CONFLICT: 'Mã thao tác (operationId) đã được dùng với dữ liệu khác.',
   INVENTORY_CONCURRENT_CONFLICT: 'Xung đột cập nhật tồn kho đồng thời. Vui lòng thử lại.',
+  INVENTORY_CONFLICT: 'Xung đột trạng thái tồn kho. Vui lòng tải lại và thử lại.',
   INVENTORY_INVALID_QUANTITY: 'Số lượng phải là số nguyên khác 0 hợp lệ.',
   INVENTORY_INVALID_REASON: 'Lý do điều chỉnh không hợp lệ hoặc vượt quá 500 ký tự.',
+  INVENTORY_INVALID_REQUEST: 'Yêu cầu tồn kho không hợp lệ.',
+  INVENTORY_NOT_FOUND: 'Không tìm thấy biến thể tồn kho yêu cầu.',
+  INVENTORY_UNSUPPORTED_MEDIA_TYPE: 'Yêu cầu tồn kho phải gửi ở định dạng application/json.',
   INVALID_ORDER_REQUEST: 'Tham số hoặc dữ liệu đơn hàng không hợp lệ.',
   ORDER_CONFLICT: 'Không thể chuyển trạng thái đơn hàng từ trạng thái hiện tại.',
   ORDER_NOT_FOUND: 'Không tìm thấy đơn hàng yêu cầu.',
   ADMIN_VOUCHER_ERROR: 'Thao tác voucher không hợp lệ hoặc xung đột với trạng thái hiện tại.',
   STORE_SETTINGS_STALE: 'Cấu hình cửa hàng đã được quản trị viên khác cập nhật. Tải lại phiên bản mới nhất trước khi lưu.',
   STORE_SETTINGS_INVALID: 'Dữ liệu cấu hình cửa hàng không hợp lệ.',
-  STORE_SETTINGS_REFERENCE_INVALID: 'Sản phẩm nổi bật chưa đăng bán hoặc ảnh banner chưa hợp lệ.',
+  STORE_SETTINGS_REFERENCE_INVALID: 'Sản phẩm nổi bật chưa đăng bán, ảnh banner chưa hợp lệ hoặc phương thức thanh toán không tồn tại.',
   STORE_SETTINGS_MEDIA_TYPE: 'Yêu cầu cập nhật cấu hình phải gửi ở định dạng application/json.',
+  INSUFFICIENT_POINTS: 'Số dư điểm của khách hàng không đủ để thực hiện giao dịch.',
+  POINTS_INVALID: 'Dữ liệu giao dịch điểm không hợp lệ.',
+  IDEMPOTENCY_KEY_CONFLICT: 'Khóa idempotency đã được sử dụng với nội dung yêu cầu khác.',
+  INVALID_SALES_REQUEST: 'Tham số truy vấn thống kê doanh số không hợp lệ.',
 };
 
 /**
@@ -186,7 +242,7 @@ export function formatAdminError(err) {
     }
   }
 
-  const baseMessage =
+  let baseMessage =
     (code && CODE_MESSAGES[code]) ||
     (err.status === 401 && 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.') ||
     (err.status === 403 && 'Tài khoản hiện tại không có quyền quản trị viên (ROLE_ADMIN).') ||
@@ -194,11 +250,46 @@ export function formatAdminError(err) {
     err.message ||
     'Yêu cầu thất bại.';
 
+  if (code === 'ADMIN_VOUCHER_ERROR') {
+    const rawDetail = String(err.data?.detail || err.message || '').trim();
+    const lower = rawDetail.toLowerCase();
+    if (err.status === 404 || lower.includes('not found')) {
+      baseMessage = 'Không tìm thấy voucher yêu cầu.';
+    } else if (lower.includes('already exists')) {
+      baseMessage = 'Mã voucher đã tồn tại.';
+    } else if (lower.includes('already has a voucher grant')) {
+      baseMessage = 'Khách hàng này đã được cấp voucher này trước đó.';
+    } else if (lower.includes('usage limit reached')) {
+      baseMessage = 'Voucher đã đạt giới hạn lượt sử dụng.';
+    } else if (lower.includes('only title') && lower.includes('after issuance or redemption')) {
+      baseMessage = lower.includes('claimablebycode')
+        ? 'Voucher đã phát hành hoặc sử dụng — chỉ được chỉnh sửa tiêu đề, mô tả và quyền nhập mã.'
+        : 'Voucher đã phát hành hoặc sử dụng — chỉ được chỉnh sửa tiêu đề và mô tả.';
+    } else if (lower.includes('expired or exhausted')) {
+      baseMessage = 'Không thể kích hoạt lại voucher đã hết hạn hoặc đã hết lượt.';
+    } else if (lower.includes('unavailable for issuance')) {
+      baseMessage = 'Voucher hiện không ở trạng thái đang hoạt động để cấp phát.';
+    } else if (rawDetail && rawDetail !== 'Conflict' && rawDetail !== 'Bad Request') {
+      details.push(rawDetail);
+    }
+  } else if (
+    (code === 'CATALOG_VALIDATION_FAILED' || code === 'CATALOG_INVALID_TRANSITION') &&
+    details.length === 0
+  ) {
+    const rawDetail = String(err.data?.detail || err.message || '').trim();
+    if (rawDetail && rawDetail !== 'Conflict' && rawDetail !== 'Unprocessable Entity' && rawDetail !== 'Invalid') {
+      details.push(rawDetail);
+    }
+  }
+
   return {
     message: baseMessage,
     code,
     details,
-    isStale: code === 'CATALOG_STALE_VERSION' || code === 'STORE_SETTINGS_STALE',
+    isStale:
+      code === 'CATALOG_STALE_VERSION' ||
+      code === 'CATALOG_CONCURRENT_CONFLICT' ||
+      code === 'STORE_SETTINGS_STALE',
   };
 }
 
@@ -708,7 +799,7 @@ export function utcCalendarDaysBetween(fromYyyyMmDd, toYyyyMmDd) {
 export function localDatetimeInputToIso(value) {
   if (!value || !String(value).trim()) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  return Number.isNaN(date.getTime()) ? null : toBoundedIso(date);
 }
 
 export function isoToLocalDatetimeInput(iso) {
@@ -721,10 +812,12 @@ export function isoToLocalDatetimeInput(iso) {
   return secs !== 0 ? `${base}:${pad(secs)}` : base;
 }
 
-export function getOrderAllowedActions(status) {
+export function getOrderAllowedActions(status, paymentMethod) {
+  const isVnpay = typeof paymentMethod === 'string' && paymentMethod.trim().toUpperCase() === 'VNPAY';
   return {
     canComplete: status === 'SHIPPING',
-    canCancel: status === 'PENDING' || status === 'CONFIRMED',
+    canCancel: !isVnpay && (status === 'PENDING' || status === 'CONFIRMED'),
+    requiresCancellationRequest: isVnpay && status === 'CONFIRMED',
   };
 }
 
@@ -882,6 +975,17 @@ export function buildVoucherPatchPayload(initialForm, currentForm, isFrozen = fa
     patch.perCustomerUsageLimit = parseExactFormNumber(curPerRaw);
   }
 
+  if (
+    initialForm?.categoryId !== undefined ||
+    currentForm?.categoryId !== undefined
+  ) {
+    const initCat = String(initialForm?.categoryId ?? '').trim() || null;
+    const curCat = String(currentForm?.categoryId ?? '').trim() || null;
+    if (curCat !== initCat) {
+      patch.categoryId = curCat;
+    }
+  }
+
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
@@ -996,6 +1100,38 @@ export function validateStoreSettingsDraft(draft) {
     }
     seenFeatured.add(clean);
   });
+
+  if (draft?.shippingFee !== undefined && draft?.shippingFee !== null && draft?.shippingFee !== '') {
+    const rawFee = String(draft.shippingFee).trim();
+    if (!/^(?:0|[1-9][0-9]{0,7})$/.test(rawFee) || BigInt(rawFee) > 10_000_000n) {
+      errors.push('Phí vận chuyển phải là số nguyên từ 0 đến 10.000.000 VND.');
+    }
+  } else if (draft?.shippingFee === '') {
+    errors.push('Phí vận chuyển là bắt buộc (0 đến 10.000.000 VND).');
+  }
+
+  if (Array.isArray(draft?.paymentMethods)) {
+    if (draft.paymentMethods.length === 0) {
+      errors.push('Cần có ít nhất một phương thức thanh toán.');
+    } else {
+      const seenCodes = new Set();
+      let anyEnabled = false;
+      draft.paymentMethods.forEach((pm, index) => {
+        const code = String(pm?.code ?? '').trim().toUpperCase();
+        if (!/^[A-Z][A-Z0-9_]*$/.test(code)) {
+          errors.push(`Phương thức thanh toán #${index + 1} có mã không hợp lệ.`);
+        } else if (seenCodes.has(code)) {
+          errors.push(`Phương thức thanh toán ${code} bị trùng lặp.`);
+        } else {
+          seenCodes.add(code);
+        }
+        if (pm?.enabled) anyEnabled = true;
+      });
+      if (!anyEnabled) {
+        errors.push('Phải giữ ít nhất một phương thức thanh toán đang bật.');
+      }
+    }
+  }
 
   return {
     valid: errors.length === 0,
