@@ -5,10 +5,13 @@ import { listAdminProducts } from '../../../api/adminCatalog';
 import { ApiError } from '../../../api/client';
 import Button from '../../../components/Button';
 import useAuth from '../../../hooks/useAuth';
+import useLogoutConfirmation from '../../customer/account/useLogoutConfirmation';
 import { asset } from '../adminAssets';
 import { Empty, Icon } from '../shared';
+import '../admin.css';
 import { isLiveStoreSettingsEnabled } from './liveCapabilities';
 import { LiveAdminContext } from './liveAdminContext';
+import LiveCancellationRequestsScreen from './LiveCancellationRequestsScreen';
 import LiveInventoryScreen from './LiveInventoryScreen';
 import LiveCustomersScreen from './LiveCustomersScreen';
 import LiveOrdersScreen from './LiveOrdersScreen';
@@ -28,9 +31,9 @@ const LIVE_NAVIGATION = [
   ['brands', 'Thương hiệu', 'brands'],
   ['statistics', 'Thống kê', 'statistics'],
   ['orders', 'Đơn hàng', 'orders'],
+  ['cancellation-requests', 'Yêu cầu hủy', 'orders'],
   ['customers', 'Khách hàng', 'customers'],
   ['promotions', 'Khuyến mãi', 'promotions'],
-  ['reviews', 'Đánh giá', 'reviews'],
   ['settings', 'Cài đặt cửa hàng', 'settings'],
 ];
 
@@ -55,7 +58,8 @@ function isValidAdminProbeResponse(res) {
   );
 }
 
-function LiveWorkspaceShell({ user, logout }) {
+function LiveWorkspaceShell({ user }) {
+  const { requestLogout } = useLogoutConfirmation();
   const { pathname } = useLocation();
   const [notice, setNotice] = useState('');
   const [menu, setMenu] = useState(false);
@@ -196,7 +200,7 @@ function LiveWorkspaceShell({ user, logout }) {
                 <strong>{user?.displayName || user?.username}</strong>
                 <small>Quản trị viên (API thật)</small>
               </div>
-              <Button type="button" size="compact" emphasis="outline" onClick={logout}>
+              <Button type="button" size="compact" emphasis="outline" onClick={requestLogout}>
                 Đăng xuất
               </Button>
             </div>
@@ -214,12 +218,12 @@ function LiveWorkspaceShell({ user, logout }) {
               <Route path="statistics" element={<LiveStatisticsScreen />} />
               <Route path="orders" element={<LiveOrdersScreen />} />
               <Route path="orders/:orderId" element={<LiveOrdersScreen />} />
+              <Route path="cancellation-requests" element={<LiveCancellationRequestsScreen />} />
               <Route path="customers" element={<LiveCustomersScreen />} />
               <Route path="customers/:customerId" element={<LiveCustomersScreen />} />
               <Route path="promotions" element={<LiveVouchersScreen />} />
               <Route path="promotions/new" element={<LiveVouchersScreen create />} />
               <Route path="promotions/:voucherId/edit" element={<LiveVouchersScreen key={pathname} />} />
-              <Route path="reviews" element={<LivePendingScreen title="Đánh giá" />} />
               <Route
                 path="settings"
                 element={
@@ -309,14 +313,17 @@ export default function LiveAdminWorkspace() {
   }
 
   if (status === 'error' && error?.status !== 403) {
+    const needsReauth = error?.code === 'SESSION_RECOVERY_REQUIRED';
     return (
       <div className="route-guard route-guard--error" role="alert">
         <div className="route-guard__card">
-          <h2>Lỗi xác thực phiên làm việc</h2>
+          <h2>{needsReauth ? 'Phiên đăng nhập cần xác thực lại' : 'Lỗi xác thực phiên làm việc'}</h2>
           <p>{error?.message || 'Không thể kiểm tra tài khoản hiện tại.'}</p>
           <div className="route-guard__actions">
-            <Button onClick={retryBootstrap}>Thử lại</Button>
-            <Button emphasis="outline" onClick={logout}>Đăng xuất</Button>
+            {!needsReauth && <Button onClick={retryBootstrap}>Thử lại</Button>}
+            <Button emphasis="outline" onClick={logout}>
+              {needsReauth ? 'Đăng nhập lại' : 'Đăng xuất'}
+            </Button>
           </div>
         </div>
       </div>
@@ -334,13 +341,20 @@ export default function LiveAdminWorkspace() {
 
   if (probeQuery.error) {
     const isDenied = probeQuery.error.status === 403 || probeQuery.error.status === 401;
+    const needsReauth = probeQuery.error.code === 'SESSION_RECOVERY_REQUIRED';
     return (
       <div className="route-guard route-guard--error" role="alert">
         <div className="route-guard__card">
-          <h2>{isDenied ? 'Không có quyền quản trị viên' : 'Không thể kết nối API quản trị'}</h2>
+          <h2>
+            {isDenied
+              ? 'Không có quyền quản trị viên'
+              : needsReauth
+                ? 'Phiên đăng nhập cần xác thực lại'
+                : 'Không thể kết nối API quản trị'}
+          </h2>
           <AdminErrorAlert error={probeQuery.error} />
           <div className="route-guard__actions">
-            {!isDenied && <Button onClick={() => probeQuery.refetch()}>Thử lại</Button>}
+            {!isDenied && !needsReauth && <Button onClick={() => probeQuery.refetch()}>Thử lại</Button>}
             <Button emphasis="outline" onClick={logout}>Đăng xuất / Đổi tài khoản</Button>
             <Link className="admin-link-button admin-link-button--outline" to="/">Về trang chủ</Link>
           </div>
@@ -350,5 +364,5 @@ export default function LiveAdminWorkspace() {
   }
 
   const effectiveUser = user || { displayName: 'Quản trị viên', username: 'admin' };
-  return <LiveWorkspaceShell user={effectiveUser} logout={logout} />;
+  return <LiveWorkspaceShell user={effectiveUser} />;
 }
