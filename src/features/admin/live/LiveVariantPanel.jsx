@@ -214,8 +214,8 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
       return;
     }
     const cleanAmount = draft.amount.trim();
-    if (!cleanAmount || !/^-?(?:0|[1-9][0-9]*)$/.test(cleanAmount)) {
-      setFormError('Giá bán phải là số nguyên (VND).');
+    if (!cleanAmount || !/^(?:0|[1-9][0-9]*)$/.test(cleanAmount)) {
+      setFormError('Giá bán phải là số nguyên không âm (VND).');
       return;
     }
     const optCheck = rowsToOptionsMap(draft.optionRows);

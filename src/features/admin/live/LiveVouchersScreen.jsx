@@ -381,7 +381,7 @@ function VoucherEditorForm({ voucher, backTo, categories = [], categoriesError =
   const rawDiscountVal = Number(form.discountValue);
   const discountVal = Number.isFinite(rawDiscountVal) && rawDiscountVal > 0 ? rawDiscountVal : 0;
   const maxCap = form.maximumDiscount !== '' ? Number(form.maximumDiscount) : Infinity;
-  const estimatedDiscount =
+  const estimatedDiscount = Number(form.minimumSubtotal) > exampleAmount ? 0 :
     form.discountType === 'PERCENTAGE'
       ? Math.min(
           (exampleAmount * Math.min(discountVal, 100)) / 100,
