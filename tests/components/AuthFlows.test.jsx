@@ -7,9 +7,11 @@ import { renderWithProviders } from '../mocks/renderWithProviders.jsx';
 import { makeAuthValue } from '../mocks/authFixtures.js';
 import ForgotPasswordScreen from '../../src/features/customer/auth/ForgotPasswordScreen.jsx';
 import ResetPasswordScreen from '../../src/features/customer/auth/ResetPasswordScreen.jsx';
+import AccountSecurity from '../../src/features/customer/account/AccountSecurity.jsx';
+import LogoutConfirmDialog from '../../src/features/customer/account/LogoutConfirmDialog.jsx';
 import { tokens } from '../../src/api/tokenStore';
 import GoogleCallbackPage from '../../src/pages/Auth/GoogleCallbackPage';
-import { exchangeGoogleCode } from '../../src/api/identity';
+import { createEmailChallenge, exchangeGoogleCode } from '../../src/api/identity';
 
 vi.mock('../../src/api/auth', async (importOriginal) => {
   const actual = await importOriginal();
@@ -32,7 +34,7 @@ vi.mock('../../src/api/identity', async (importOriginal) => {
   };
 });
 
-import { requestPasswordReset, resetPassword } from '../../src/api/auth';
+import { requestPasswordReset, resetPassword, deactivateAccount } from '../../src/api/auth';
 
 describe('Auth password reset and account deactivation screens', () => {
   beforeEach(() => {
@@ -99,6 +101,80 @@ describe('Auth password reset and account deactivation screens', () => {
     });
   });
 
+  it('AccountSecurity uses outline secondary buttons and confirms account deactivation in a dialog', async () => {
+    const user = userEvent.setup();
+    const clearSession = vi.fn();
+    deactivateAccount.mockResolvedValueOnce(null);
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/profile/info" element={<AccountSecurity />} />
+        <Route path="/login" element={<div>Deactivated Login Target</div>} />
+      </Routes>,
+      {
+        initialEntries: ['/profile/info'],
+        authValue: makeAuthValue({
+          clearSession,
+          refreshProfile: vi.fn().mockResolvedValue(null),
+          user: {
+            id: 1,
+            username: 'chamtech_user',
+            email: 'user@example.com',
+            emailVerified: true,
+            hasLocalPassword: true,
+          },
+        }),
+      },
+    );
+
+    const reloadBtn = screen.getByRole('button', { name: /Tải lại trạng thái tài khoản/i });
+    expect(reloadBtn).toHaveClass('button--outline');
+    expect(reloadBtn).not.toHaveAttribute('variant');
+
+    await user.click(screen.getByRole('button', { name: /Vô hiệu hóa tài khoản/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+
+    const dialogPwd = screen.getByPlaceholderText(/Nhập mật khẩu hiện tại/i);
+    await user.type(dialogPwd, 'password123');
+    await user.click(screen.getByRole('button', { name: /Xác nhận vô hiệu hóa/i }));
+
+    await waitFor(() => {
+      expect(deactivateAccount).toHaveBeenCalledWith('password123');
+      expect(clearSession).toHaveBeenCalled();
+      expect(screen.getByText('Deactivated Login Target')).toBeInTheDocument();
+    });
+  });
+
+  it('AccountSecurity disables account deactivation when user has no local password', () => {
+    renderWithProviders(<AccountSecurity />, {
+      initialEntries: ['/profile/info'],
+      authValue: makeAuthValue({
+        refreshProfile: vi.fn().mockResolvedValue(null),
+        user: {
+          id: 2,
+          username: 'google_user',
+          email: 'google@example.com',
+          emailVerified: true,
+          hasLocalPassword: false,
+        },
+      }),
+    });
+
+    const deactivateBtn = screen.getByRole('button', { name: /Vô hiệu hóa tài khoản/i });
+    expect(deactivateBtn).toBeDisabled();
+    expect(screen.getByText(/cần tạo mật khẩu ở mục phía trên trước khi vô hiệu hóa/i)).toBeInTheDocument();
+  });
+
+  it('LogoutConfirmDialog uses outline emphasis without variant attribute', () => {
+    renderWithProviders(
+      <LogoutConfirmDialog open onClose={() => {}} onConfirm={() => {}} pending={false} />,
+      { initialEntries: ['/'] },
+    );
+    const stayBtn = screen.getByRole('button', { name: /Ở lại/i });
+    expect(stayBtn).toHaveClass('button--outline');
+    expect(stayBtn).not.toHaveAttribute('variant');
+  });
 });
 
 it('keeps a replacement session and acknowledges a delayed reset', async () => {
@@ -116,6 +192,18 @@ it('keeps a replacement session and acknowledges a delayed reset', async () => {
   await act(async () => pending.resolve());
   expect(await screen.findByText('Đã đặt lại mật khẩu')).toBeInTheDocument();
   expect(logout).not.toHaveBeenCalled();
+});
+
+it('discards the verification challenge when the recipient changes', async () => {
+  const user = userEvent.setup();
+  createEmailChallenge.mockResolvedValueOnce({ id: 'challenge', expiresAt: new Date().toISOString() });
+  renderWithProviders(<AccountSecurity />);
+  const email = screen.getByLabelText(/^Email mới/i);
+  await user.type(email, 'a@example.com');
+  await user.click(screen.getByRole('button', { name: /Gửi mã tới email mới/i }));
+  expect(await screen.findByLabelText(/^Mã xác nhận email/i)).toBeInTheDocument();
+  await user.clear(email);
+  expect(screen.queryByLabelText(/^Mã xác nhận email/i)).not.toBeInTheDocument();
 });
 
 it('deduplicates Google exchange in StrictMode and discards a detached login on return', async () => {

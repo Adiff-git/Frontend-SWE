@@ -4,14 +4,14 @@ import './LogoutConfirmDialog.css';
 
 export default function LogoutConfirmDialog({ open, onClose, onConfirm, pending }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Đăng xuất khỏi tài khoản?" maxWidth={520}>
+    <Dialog open={open} onClose={onClose} dismissible={!pending} title="Đăng xuất khỏi tài khoản?" maxWidth={520}>
       <p className="logout-dialog__description">
         Bạn có thể đăng nhập lại bất cứ lúc nào để quản lý đơn hàng và địa chỉ nhận hàng.
       </p>
       <div className="logout-dialog__actions">
         <Button
           type="button"
-          variant="secondary"
+          emphasis="outline"
           className="logout-dialog__stay-btn"
           onClick={onClose}
           disabled={pending}
