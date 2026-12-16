@@ -133,6 +133,11 @@ export default function useSignupVerify() {
         signupSessionStore.clear(sessionId);
         setStage('invalidated');
         setError('Chưa thể xác nhận việc gửi lại mã do sự cố kết nối. Vui lòng đăng ký lại.');
+      } else if (err.code === 'REGISTRATION_VERIFICATION_FAILED' || err.status === 400) {
+        credentialsRef.current = null;
+        signupSessionStore.clear(sessionId);
+        setStage('invalidated');
+        setError('Phiên xác thực đăng ký đã hết hạn hoặc không còn hợp lệ. Vui lòng đăng ký lại.');
       } else {
         setError(authErrorMessage(err, true));
       }

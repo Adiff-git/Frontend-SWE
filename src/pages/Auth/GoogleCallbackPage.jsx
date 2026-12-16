@@ -9,6 +9,12 @@ function googleCallbackErrorMessage(failure) {
   if (failure?.code === 'ACCOUNT_CONNECTION_REQUIRED') {
     return 'Email đã thuộc một tài khoản khác. Hãy đăng nhập tài khoản đó rồi liên kết Google trong hồ sơ.';
   }
+  if (failure?.code === 'GOOGLE_CONNECTION_CONFLICT') {
+    return 'Tài khoản Google này đã được liên kết với một tài khoản khác hoặc tài khoản hiện tại đã liên kết Google.';
+  }
+  if (failure?.code === 'GOOGLE_EMAIL_REQUIRED') {
+    return 'Tài khoản Google chưa cung cấp địa chỉ email đã xác thực để đăng nhập.';
+  }
   if (failure?.code === 'ACCOUNT_UNAVAILABLE') {
     return 'Tài khoản này đang tạm khóa hoặc vô hiệu hóa. Nếu bạn đã tự vô hiệu hóa, hãy đăng nhập bằng mật khẩu để khôi phục.';
   }

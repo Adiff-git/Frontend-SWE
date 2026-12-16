@@ -14,6 +14,8 @@ import { tokens } from '../../src/api/tokenStore';
 import GoogleCallbackPage from '../../src/pages/Auth/GoogleCallbackPage';
 import { createEmailChallenge, exchangeGoogleCode } from '../../src/api/identity';
 import GuestRoute from '../../src/components/GuestRoute.jsx';
+import AddressCard from '../../src/features/customer/account/AddressCard.jsx';
+import AddressDeleteDialog from '../../src/features/customer/account/AddressDeleteDialog.jsx';
 
 vi.mock('../../src/api/auth', async (importOriginal) => {
   const actual = await importOriginal();
@@ -270,4 +272,70 @@ it('deduplicates Google exchange in StrictMode and discards a detached login on 
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(acceptSession).not.toHaveBeenCalled();
   expect(tokens.getAccess()).toBeNull();
+});
+
+it('GoogleCallbackPage maps GOOGLE_CONNECTION_CONFLICT and GOOGLE_EMAIL_REQUIRED specifically', async () => {
+  tokens.clear();
+  tokens.setAccess('active-access');
+  tokens.setRefresh('active-refresh', false);
+  tokens.setSessionMarker('test-marker', false);
+  const errConflict = Object.assign(new Error('Conflict'), { status: 409, code: 'GOOGLE_CONNECTION_CONFLICT' });
+  exchangeGoogleCode.mockRejectedValueOnce(errConflict);
+  sessionStorage.setItem('googleFlow', JSON.stringify({
+    mode: 'LINK',
+    verifier: 'v',
+    sessionMarker: tokens.getSessionMarker(),
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  }));
+  const first = renderWithProviders(<GoogleCallbackPage callback={{ code: 'D'.repeat(43) }} />);
+  expect(await screen.findByText(/đã được liên kết với một tài khoản khác/i)).toBeInTheDocument();
+  first.unmount();
+
+  tokens.clear();
+  const errEmail = Object.assign(new Error('Email required'), { status: 400, code: 'GOOGLE_EMAIL_REQUIRED' });
+  exchangeGoogleCode.mockRejectedValueOnce(errEmail);
+  sessionStorage.setItem('googleFlow', JSON.stringify({
+    mode: 'LOGIN',
+    verifier: 'v',
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  }));
+  renderWithProviders(<GoogleCallbackPage callback={{ code: 'E'.repeat(43) }} />);
+  expect(await screen.findByText(/chưa cung cấp địa chỉ email đã xác thực/i)).toBeInTheDocument();
+});
+
+it('AddressCard allows deleting default address, respects disableSetDefault, and AddressDeleteDialog uses outline emphasis', () => {
+  const onDelete = vi.fn();
+  renderWithProviders(
+    <>
+      <AddressCard
+        address={{ id: 1, recipientName: 'An', recipientPhone: '0901234567', addressText: '123 Lê Lợi', isDefault: true }}
+        onEdit={() => {}}
+        onDelete={onDelete}
+        onSetDefault={() => {}}
+        isSettingDefault={false}
+        disableSetDefault={true}
+      />
+      <AddressCard
+        address={{ id: 2, recipientName: 'Bình', recipientPhone: '0907654321', addressText: '456 Hai Bà Trưng', isDefault: false }}
+        onEdit={() => {}}
+        onDelete={() => {}}
+        onSetDefault={() => {}}
+        isSettingDefault={false}
+        disableSetDefault={true}
+      />
+      <AddressDeleteDialog
+        open
+        onClose={() => {}}
+        onConfirm={() => {}}
+        address={{ id: 1, recipientName: 'An', addressText: '123 Lê Lợi', isDefault: true }}
+        isPending={false}
+      />
+    </>,
+  );
+
+  expect(screen.getAllByRole('button', { name: /^Xóa$/i })).toHaveLength(2);
+  expect(screen.getByRole('button', { name: /Đặt làm địa chỉ mặc định/i })).toBeDisabled();
+  const cancelBtn = screen.getByRole('button', { name: /^Hủy$/i });
+  expect(cancelBtn).toHaveClass('button--outline');
+  expect(cancelBtn).not.toHaveAttribute('variant');
 });

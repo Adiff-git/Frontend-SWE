@@ -8,6 +8,7 @@ export default function AddressCard({
   onDelete,
   onSetDefault,
   isSettingDefault,
+  disableSetDefault = false,
 }) {
   // Visual icon selection
   const icon = address.isDefault ? building2Icon : houseIcon || mapPinIcon;
@@ -43,7 +44,7 @@ export default function AddressCard({
             type="button"
             className="address-card__set-default-btn"
             onClick={() => onSetDefault(address)}
-            disabled={isSettingDefault}
+            disabled={isSettingDefault || disableSetDefault}
           >
             {isSettingDefault ? 'Đang đặt…' : 'Đặt làm địa chỉ mặc định'}
           </button>
@@ -58,15 +59,13 @@ export default function AddressCard({
         >
           Chỉnh sửa
         </button>
-        {!address.isDefault && (
-          <button
-            type="button"
-            className="address-card__action-btn address-card__action-btn--delete"
-            onClick={() => onDelete(address)}
-          >
-            Xóa
-          </button>
-        )}
+        <button
+          type="button"
+          className="address-card__action-btn address-card__action-btn--delete"
+          onClick={() => onDelete(address)}
+        >
+          Xóa
+        </button>
       </div>
     </div>
   );
