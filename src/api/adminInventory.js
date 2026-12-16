@@ -1,4 +1,4 @@
-import { api } from './client.js';
+import { api, ApiError } from './client.js';
 
 const BASE = '/api/admin/inventory/variants';
 
@@ -22,6 +22,13 @@ export const getAdminInventoryVariant = (variantId, options) =>
 export const getAdminInventoryHistory = (variantId, { page = 0, size = 20 } = {}, options) =>
   api.get(`${BASE}/${encodeURIComponent(variantId)}/history`, { page, size }, options);
 
+function validateOperation(result) {
+  if (![result?.onHandAfter, result?.availableAfter].every((value) => typeof value === 'string' && /^-?\d+$/.test(value))) {
+    throw new ApiError(502, 'Chưa xác nhận được kết quả cập nhật tồn kho. Vui lòng thử lại với cùng mã thao tác.');
+  }
+  return result;
+}
+
 export const replenishAdminInventory = (variantId, { operationId, delta, reason }, options) => {
   const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
   return api.post(
@@ -32,7 +39,7 @@ export const replenishAdminInventory = (variantId, { operationId, delta, reason 
       ...(trimmedReason ? { reason: trimmedReason } : {}),
     },
     options,
-  );
+  ).then(validateOperation);
 };
 
 export const correctAdminInventory = (variantId, { operationId, delta, reason }, options) =>
@@ -44,4 +51,4 @@ export const correctAdminInventory = (variantId, { operationId, delta, reason },
       reason: String(reason ?? '').trim(),
     },
     options,
-  );
+  ).then(validateOperation);

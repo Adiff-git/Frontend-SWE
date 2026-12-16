@@ -170,7 +170,9 @@ async function withStubbedFetch(fn) {
     calls.push(entry);
     const response = entry.pathname.endsWith('/cash-out')
       ? { type: 'CASH_OUT', amountVnd: '-9007199254740993' }
-      : { ok: true, items: [], totalItems: 0, totalPages: 1 };
+      : parsedBody?.operationId
+        ? { onHandAfter: '22', availableAfter: '22' }
+        : { ok: true, items: [], totalItems: 0, totalPages: 1 };
     return new Response(JSON.stringify(response), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -2127,4 +2129,21 @@ test('sales statistics & CSV export, order VNPAY guards, voucher categoryId, and
   assert.equal(badShipping.valid, false);
   assert.ok(badShipping.errors.some((e) => /10\.000\.000/.test(e)));
   assert.ok(badShipping.errors.some((e) => /ít nhất một phương thức thanh toán đang bật/.test(e)));
+});
+
+test('interrupted cash-out and stock responses stay retryable', async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const body of ['{"id":', '{}', '']) {
+      globalThis.fetch = async () => new Response(body);
+      await assert.rejects(cashOutAdminCustomerPoints(1, {
+        amountVnd: '1000', note: 'test', idempotencyKey: createCashOutIdempotencyKey(),
+      }), { status: 502 });
+      for (const submit of [correctAdminInventory, replenishAdminInventory]) {
+        await assert.rejects(submit('variant', { delta: '1', reason: 'test' }), { status: 502 });
+      }
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
 });
