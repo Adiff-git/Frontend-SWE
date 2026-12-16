@@ -5,9 +5,20 @@ import ComparisonSpec from "./ComparisonSpec.jsx";
 
 const currencyFormatter = new Intl.NumberFormat("vi-VN");
 
-export default function ComparisonProductCard({ product }) {
+export default function ComparisonProductCard({ product, onRemove }) {
   return (
     <article className="comparison-product-card" data-node-id={product.nodeId}>
+      {onRemove && (
+        <button
+          type="button"
+          className="comparison-product-card__remove"
+          aria-label={`Bỏ ${product.name} khỏi so sánh`}
+          title="Bỏ khỏi so sánh"
+          onClick={() => onRemove(product.id)}
+        >
+          ×
+        </button>
+      )}
       <img
         className="comparison-product-card__image"
         src={product.image}
@@ -31,11 +42,11 @@ export default function ComparisonProductCard({ product }) {
         </div>
       </div>
       <Link
-          className="comparison-product-card__action"
-          to={`/products/${product.id}`}
-          data-node-id={product.actionNodeId}
-        >
-          Xem chi tiết
+        className="comparison-product-card__action"
+        to={`/products/${product.id}`}
+        data-node-id={product.actionNodeId}
+      >
+        Xem chi tiết
       </Link>
     </article>
   );

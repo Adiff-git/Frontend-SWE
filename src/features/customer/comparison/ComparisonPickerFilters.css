@@ -1,0 +1,6 @@
+.comparison-filters { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+.comparison-filters__field { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+.comparison-filters__field--grow { flex: 1; }
+.comparison-filters__label { font-size: 14px; font-weight: 600; }
+.comparison-filters__control { padding: 8px 12px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; }
+.comparison-filters__hint { color: #667085; }
