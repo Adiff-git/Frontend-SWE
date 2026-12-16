@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../../components/Button';
+import Dialog from '../../../components/Dialog';
 import FormField from '../../../components/FormField';
 import {
   createAdminProduct,
@@ -173,15 +174,16 @@ function ProductGeneralForm({
       return;
     }
 
+    const baselineFields = draft ? draft.baselineFields : serverFields;
+    const brandChanged = isNew || currentFields.brandId !== baselineFields.brandId;
     const selectedBrand = currentFields.brandId
       ? brands.find((b) => b.id === currentFields.brandId)
       : null;
-    if (currentFields.brandId && !selectedBrand) {
+    if (brandChanged && currentFields.brandId && !selectedBrand) {
       setValidationError('Không tìm thấy phiên bản thương hiệu được chọn.');
       return;
     }
 
-    const baselineFields = draft ? draft.baselineFields : serverFields;
     const revisions = draft
       ? draft.revisions
       : {
@@ -254,9 +256,18 @@ function ProductGeneralForm({
     });
   };
 
+  const isArchived = !isNew && detail?.status === 'ARCHIVED';
+  const hasCurrentCat = categories.some((c) => c.id === currentFields.categoryId);
+  const hasCurrentBrand = brands.some((b) => b.id === currentFields.brandId);
+
   return (
     <Panel title="Thông tin chung">
       <form className="admin-form" onSubmit={handleSubmit} noValidate>
+        {isArchived && (
+          <Alert>
+            Sản phẩm đang ở trạng thái <strong>Đã lưu trữ</strong>. Hãy khôi phục sản phẩm ở cột bên phải trước khi chỉnh sửa thông tin chung.
+          </Alert>
+        )}
         {serverAdvanced && recon && (
           <Alert>
             <div>
@@ -347,7 +358,7 @@ function ProductGeneralForm({
         <FormField
           label="Tên sản phẩm *"
           value={currentFields.name}
-          disabled={saveMutation.isPending}
+          disabled={saveMutation.isPending || isArchived}
           onChange={(e) => updateField('name', e.target.value)}
           required
         />
@@ -357,11 +368,14 @@ function ProductGeneralForm({
             as="select"
             label="Danh mục *"
             value={currentFields.categoryId}
-            disabled={saveMutation.isPending}
+            disabled={saveMutation.isPending || isArchived}
             onChange={(e) => updateField('categoryId', e.target.value)}
             required
           >
             <option value="">Chọn danh mục</option>
+            {!hasCurrentCat && currentFields.categoryId && detail?.category && (
+              <option value={detail.category.id}>{detail.category.name}</option>
+            )}
             {categories.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
@@ -371,10 +385,13 @@ function ProductGeneralForm({
             as="select"
             label="Thương hiệu"
             value={currentFields.brandId}
-            disabled={saveMutation.isPending}
+            disabled={saveMutation.isPending || isArchived}
             onChange={(e) => updateField('brandId', e.target.value)}
           >
             <option value="">Không chọn thương hiệu</option>
+            {!hasCurrentBrand && currentFields.brandId && detail?.brand && (
+              <option value={detail.brand.id}>{detail.brand.name} ({detail.brand.code})</option>
+            )}
             {brands.map((b) => (
               <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
             ))}
@@ -386,7 +403,7 @@ function ProductGeneralForm({
           rows={4}
           label="Mô tả sản phẩm"
           value={currentFields.description}
-          disabled={saveMutation.isPending}
+          disabled={saveMutation.isPending || isArchived}
           onChange={(e) => updateField('description', e.target.value)}
         />
 
@@ -402,7 +419,7 @@ function ProductGeneralForm({
         )}
 
         <div className="admin-actions">
-          <Button type="submit" size="compact" disabled={saveMutation.isPending}>
+          <Button type="submit" size="compact" disabled={saveMutation.isPending || isArchived || serverAdvanced}>
             {saveMutation.isPending ? 'Đang lưu…' : isNew ? 'Tạo bản nháp sản phẩm' : 'Lưu thông tin chung'}
           </Button>
         </div>
@@ -419,6 +436,7 @@ export default function LiveProductEditor() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const returnTo = /^\/admin\/products(?:\?|$)/.test(location.state?.returnTo || '')
     ? location.state.returnTo
     : '/admin/products';
@@ -455,8 +473,10 @@ export default function LiveProductEditor() {
         expectedTaxonomyVersion: detail.taxonomyVersion,
       }),
     onSuccess: (saved) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'products', 'list'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
       queryClient.setQueryData(['admin', 'products', 'detail', productId, generation], saved);
+      setConfirmArchive(false);
       notify(`Trạng thái sản phẩm đã chuyển sang ${PRODUCT_STATUS_LABELS[saved.status] || saved.status}.`);
     },
   });
@@ -464,13 +484,17 @@ export default function LiveProductEditor() {
   const refreshDetail = () => {
     transitionMutation.reset();
     queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
     queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] });
     queryClient.invalidateQueries({ queryKey: ['admin', 'brands'] });
-    productQuery.refetch();
+    if (!isNew) {
+      productQuery.refetch();
+    }
   };
 
   const handleSavedDetail = (saved) => {
-    queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'products', 'list'] });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
     if (!isNew) {
       queryClient.setQueryData(['admin', 'products', 'detail', productId, generation], saved);
     }
@@ -498,6 +522,16 @@ export default function LiveProductEditor() {
           Về danh sách sản phẩm
         </Button>
       </PageHeading>
+
+      {(categoriesQuery.error || brandsQuery.error) && (
+        <AdminErrorAlert
+          error={categoriesQuery.error || brandsQuery.error}
+          onRetry={() => {
+            if (categoriesQuery.error) categoriesQuery.refetch();
+            if (brandsQuery.error) brandsQuery.refetch();
+          }}
+        />
+      )}
 
       {!isNew && productQuery.error && detail && (
         <AdminErrorAlert error={productQuery.error} onReload={refreshDetail} onRetry={refreshDetail} />
@@ -558,7 +592,14 @@ export default function LiveProductEditor() {
                         emphasis={style === 'outline' ? 'outline' : undefined}
                         intent={style === 'danger' ? 'danger' : undefined}
                         disabled={transitionMutation.isPending}
-                        onClick={() => transitionMutation.mutate(action)}
+                        onClick={() => {
+                          if (action === 'archive') {
+                            transitionMutation.reset();
+                            setConfirmArchive(true);
+                          } else {
+                            transitionMutation.mutate(action);
+                          }
+                        }}
                       >
                         {label}
                       </Button>
@@ -596,6 +637,42 @@ export default function LiveProductEditor() {
           )}
         </aside>
       </div>
+
+      <Dialog
+        open={confirmArchive}
+        title="Lưu trữ sản phẩm?"
+        dismissible={!transitionMutation.isPending}
+        onClose={() => {
+          if (!transitionMutation.isPending) setConfirmArchive(false);
+        }}
+      >
+        <p>
+          Xác nhận chuyển sản phẩm <strong>{detail?.name}</strong> sang trạng thái <strong>Đã lưu trữ</strong>? Sản phẩm sẽ bị ẩn khỏi cửa hàng và khóa chỉnh sửa cho đến khi được khôi phục.
+        </p>
+        {transitionMutation.error && (
+          <AdminErrorAlert error={transitionMutation.error} onReload={refreshDetail} />
+        )}
+        <div className="admin-dialog-actions">
+          <Button
+            type="button"
+            size="compact"
+            emphasis="outline"
+            disabled={transitionMutation.isPending}
+            onClick={() => setConfirmArchive(false)}
+          >
+            Hủy
+          </Button>
+          <Button
+            type="button"
+            size="compact"
+            intent="danger"
+            loading={transitionMutation.isPending}
+            onClick={() => transitionMutation.mutate('archive')}
+          >
+            Xác nhận lưu trữ
+          </Button>
+        </div>
+      </Dialog>
     </>
   );
 }

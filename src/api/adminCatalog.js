@@ -150,16 +150,18 @@ export async function uploadAndAttachAdminProductImage(productId, file, { expect
  * Fetch all pages of categories or brands for dropdowns/tree views (bounded by backend max size=100).
  */
 export async function listAllAdminTaxonomy(fetcher, { sort = 'name,asc', signal } = {}) {
-  const items = [];
+  const byId = new Map();
   let page = 0;
   let totalPages = 1;
   let taxonomyVersion = null;
   while (page < totalPages) {
     const res = await fetcher({ page, size: 100, sort }, { signal });
-    items.push(...(res?.items || []));
+    for (const item of res?.items || []) {
+      if (item?.id != null) byId.set(item.id, item);
+    }
     if (res?.taxonomyVersion !== undefined) taxonomyVersion = res.taxonomyVersion;
     totalPages = Math.max(1, res?.totalPages || 1);
     page += 1;
   }
-  return { items, taxonomyVersion };
+  return { items: Array.from(byId.values()), taxonomyVersion };
 }

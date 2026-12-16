@@ -113,10 +113,11 @@ export default function LiveTaxonomyScreen({ kind }) {
       if (!trimmedName) throw new Error(`Vui lòng nhập tên ${noun}.`);
 
       if (isCategory) {
+        const draftTaxVersion = draft.taxonomyVersion ?? taxonomyVersion;
         if (draft.id) {
           const payload = {
             expectedVersion: draft.version,
-            expectedTaxonomyVersion: taxonomyVersion,
+            expectedTaxonomyVersion: draftTaxVersion,
           };
           if (trimmedName !== draft.originalName) payload.name = trimmedName;
           const nextParent = draft.parentCategoryId || null;
@@ -127,7 +128,7 @@ export default function LiveTaxonomyScreen({ kind }) {
           return updateAdminCategory(draft.id, payload);
         }
         return createAdminCategory({
-          expectedTaxonomyVersion: taxonomyVersion,
+          expectedTaxonomyVersion: draftTaxVersion,
           name: trimmedName,
           parentCategoryId: draft.parentCategoryId || null,
         });
@@ -174,6 +175,7 @@ export default function LiveTaxonomyScreen({ kind }) {
           parentCategoryId: saved.parentCategoryId || '',
           originalParentId: saved.parentCategoryId || '',
           version: saved.version,
+          taxonomyVersion: res.taxonomyVersion ?? taxonomyVersion,
         });
       } else {
         notify(`Đã lưu thương hiệu "${res.name}".`);
@@ -194,7 +196,7 @@ export default function LiveTaxonomyScreen({ kind }) {
       if (isCategory) {
         return deleteAdminCategory(draft.id, {
           expectedVersion: draft.version,
-          expectedTaxonomyVersion: taxonomyVersion,
+          expectedTaxonomyVersion: draft.taxonomyVersion ?? taxonomyVersion,
         });
       }
       return deleteAdminBrand(draft.id, { expectedVersion: draft.version });
@@ -244,7 +246,11 @@ export default function LiveTaxonomyScreen({ kind }) {
     }
 
     const latestItems = res.data.items || [];
+    const latestTaxVersion = res.data.taxonomyVersion ?? taxonomyVersion;
     if (!targetId) {
+      if (isCategory) {
+        setDraft((prev) => (prev && !prev.id ? { ...prev, taxonomyVersion: latestTaxVersion } : prev));
+      }
       setServerSyncNotice({
         missing: false,
         message: `Đã tải lại phiên bản phân loại mới nhất${isCategory ? ` (Taxonomy v${res.data.taxonomyVersion ?? '—'})` : ''}. Bạn có thể kiểm tra và lưu tiếp bản nháp.`,
@@ -289,6 +295,7 @@ export default function LiveTaxonomyScreen({ kind }) {
               originalName: latest.name,
               originalParentId: latest.parentCategoryId || '',
               version: latest.version,
+              taxonomyVersion: latestTaxVersion,
             }
           : {
               ...prev,
@@ -358,6 +365,7 @@ export default function LiveTaxonomyScreen({ kind }) {
             originalName: latest.name,
             originalParentId: latest.parentCategoryId || '',
             version: latest.version,
+            taxonomyVersion: taxRecon.taxonomyVersion || taxonomyVersion,
           }
         : {
             ...prev,
@@ -393,6 +401,7 @@ export default function LiveTaxonomyScreen({ kind }) {
         parentCategoryId: item.parentCategoryId || '',
         originalParentId: item.parentCategoryId || '',
         version: item.version,
+        taxonomyVersion,
       });
     } else {
       setDraft({
@@ -407,6 +416,7 @@ export default function LiveTaxonomyScreen({ kind }) {
 
   const startNew = () => {
     if (isReloading || saveMutation.isPending || deleteMutation.isPending) return;
+    if (isCategory && (listQuery.isPending || !listQuery.data)) return;
     reloadSeqRef.current += 1;
     setValidationError('');
     setServerSyncNotice(null);
@@ -417,7 +427,15 @@ export default function LiveTaxonomyScreen({ kind }) {
     deleteMutation.reset();
     setDraft(
       isCategory
-        ? { id: '', name: '', originalName: '', parentCategoryId: '', originalParentId: '', version: '0' }
+        ? {
+            id: '',
+            name: '',
+            originalName: '',
+            parentCategoryId: '',
+            originalParentId: '',
+            version: '0',
+            taxonomyVersion,
+          }
         : { id: '', code: '', name: '', originalName: '', version: '0' },
     );
   };
@@ -440,7 +458,13 @@ export default function LiveTaxonomyScreen({ kind }) {
   return (
     <>
       <PageHeading title={`Quản lý ${noun}`}>
-        <Button size="compact" disabled={isMutating} onClick={startNew}>Thêm {noun}</Button>
+        <Button
+          size="compact"
+          disabled={isMutating || (isCategory && (listQuery.isPending || !listQuery.data))}
+          onClick={startNew}
+        >
+          Thêm {noun}
+        </Button>
       </PageHeading>
 
       <div className="admin-split">
@@ -730,22 +754,38 @@ export default function LiveTaxonomyScreen({ kind }) {
                 required
               />
 
-              {isCategory && (
-                <FormField
-                  as="select"
-                  label="Danh mục cha"
-                  value={draft.parentCategoryId}
-                  disabled={isMutating || Boolean(pendingConflict)}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, parentCategoryId: e.target.value }))}
-                >
-                  <option value="">Không có — Danh mục gốc</option>
-                  {allItems
-                    .filter((c) => c.id !== draft.id)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                </FormField>
-              )}
+              {isCategory && (() => {
+                const blockedIds = new Set();
+                if (draft.id) {
+                  blockedIds.add(draft.id);
+                  const queue = [draft.id];
+                  while (queue.length > 0) {
+                    const parentId = queue.shift();
+                    for (const item of allItems) {
+                      if (item.parentCategoryId === parentId && !blockedIds.has(item.id)) {
+                        blockedIds.add(item.id);
+                        queue.push(item.id);
+                      }
+                    }
+                  }
+                }
+                return (
+                  <FormField
+                    as="select"
+                    label="Danh mục cha"
+                    value={draft.parentCategoryId}
+                    disabled={isMutating || Boolean(pendingConflict)}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, parentCategoryId: e.target.value }))}
+                  >
+                    <option value="">Không có — Danh mục gốc</option>
+                    {allItems
+                      .filter((c) => !blockedIds.has(c.id))
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                  </FormField>
+                );
+              })()}
 
               {validationError && <AdminErrorAlert error={validationError} />}
               {saveMutation.error && (
@@ -811,6 +851,8 @@ export default function LiveTaxonomyScreen({ kind }) {
         <p>
           Xác nhận xóa {noun} <strong>{draft?.name}</strong>? Thao tác này sẽ bị từ chối (409) nếu vẫn còn sản phẩm hoặc danh mục con liên kết.
         </p>
+        {reloadError && <AdminErrorAlert error={reloadError} onRetry={reloadConflictKeepingDraft} />}
+        {serverSyncNotice && <Alert>{serverSyncNotice.message}</Alert>}
         {deleteMutation.error && (
           <AdminErrorAlert
             error={deleteMutation.error}

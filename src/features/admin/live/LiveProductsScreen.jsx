@@ -111,6 +111,7 @@ export default function LiveProductsScreen() {
       }),
     onSuccess: (updated, { label }) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
       notify(`Đã ${label.toLowerCase()} "${updated.name}".`);
       setPendingTransition(null);
     },
@@ -242,6 +243,16 @@ export default function LiveProductsScreen() {
               Quay về trang 1
             </button>
           </Alert>
+        )}
+
+        {(categoriesQuery.error || brandsQuery.error) && (
+          <AdminErrorAlert
+            error={categoriesQuery.error || brandsQuery.error}
+            onRetry={() => {
+              if (categoriesQuery.error) categoriesQuery.refetch();
+              if (brandsQuery.error) brandsQuery.refetch();
+            }}
+          />
         )}
 
         {productsQuery.error && (

@@ -89,7 +89,10 @@ function variantToDraft(variant, product) {
 }
 
 function formatVariantMergeValue(key, val) {
-  if (key === 'amount') return money(val);
+  if (key === 'amount') {
+    const raw = String(val ?? '').trim();
+    return /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(raw) ? money(raw) : raw || '(Trống)';
+  }
   if (key === 'options') {
     const entries = Object.entries(val || {});
     return entries.length ? entries.map(([k, v]) => `${k}: ${v}`).join(', ') : '(Không có)';
@@ -198,6 +201,7 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
       setDraft(null);
       setConflictChoices({});
       setFormError('');
+      setRowErrors({ options: {}, specs: {} });
       onUpdated();
     },
   });
@@ -254,12 +258,14 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
       setFormError('Kiểm tra lại khóa và giá trị thông số kỹ thuật.');
       return;
     }
+    setRowErrors((prev) => ({ ...prev, specs: {} }));
     specOnlyMutation.mutate({
       targetDraft: draft,
       technicalSpecifications: specCheck.document,
     });
   };
 
+  const isArchived = product.status === 'ARCHIVED';
   const variants = product.variants || [];
   const isDraftPending = saveMutation.isPending || specOnlyMutation.isPending;
   const isDraftStale = Boolean(
@@ -350,7 +356,7 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
           type="button"
           size="compact"
           emphasis="outline"
-          disabled={isDraftPending}
+          disabled={isDraftPending || isArchived}
           onClick={() => {
             setRowErrors({ options: {}, specs: {} });
             setConflictChoices({});
@@ -362,6 +368,11 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
         </Button>
       }
     >
+      {isArchived && (
+        <Alert>
+          Sản phẩm đang ở trạng thái <strong>Đã lưu trữ</strong>. Khôi phục sản phẩm trước khi thêm, chỉnh sửa biến thể hoặc điều chỉnh tồn kho.
+        </Alert>
+      )}
       {toggleMutation.error && (
         <AdminErrorAlert
           error={toggleMutation.error}
@@ -393,6 +404,7 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
                     type="button"
                     size="compact"
                     emphasis="outline"
+                    disabled={isArchived}
                     onClick={() => setStockVariantId(v.id)}
                   >
                     Tồn kho
@@ -401,7 +413,7 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
                     type="button"
                     size="compact"
                     emphasis="outline"
-                    disabled={toggleMutation.isPending}
+                    disabled={toggleMutation.isPending || isArchived}
                     onClick={() => toggleMutation.mutate({ variant: v, enabled: !v.enabled })}
                   >
                     {v.enabled ? 'Tắt' : 'Bật'}
@@ -409,13 +421,11 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
                   <Button
                     type="button"
                     size="compact"
-                    disabled={isDraftPending}
+                    disabled={isDraftPending || isArchived}
                     onClick={() => {
-                      setFormError('');
                       setConflictChoices({});
                       setRowErrors({ options: {}, specs: {} });
-                      saveMutation.reset();
-                      specOnlyMutation.reset();
+                      resetMutations();
                       setDraft(variantToDraft(v, product));
                     }}
                   >
@@ -823,7 +833,7 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
               <Button
                 type="button"
                 size="compact"
-                disabled={isDraftPending || missingOnServer}
+                disabled={isDraftPending || missingOnServer || isDraftStale || isArchived}
                 onClick={handleSaveVariant}
               >
                 {saveMutation.isPending ? 'Đang lưu…' : draft.id ? 'Lưu biến thể' : 'Tạo biến thể'}
@@ -833,7 +843,7 @@ export default function LiveVariantPanel({ product, onUpdated, onReloadProduct }
                   type="button"
                   size="compact"
                   emphasis="outline"
-                  disabled={isDraftPending || missingOnServer}
+                  disabled={isDraftPending || missingOnServer || isDraftStale || isArchived}
                   onClick={handleSaveSpecsOnly}
                 >
                   {specOnlyMutation.isPending ? 'Đang lưu thông số…' : 'Chỉ thay thông số (PUT)'}
