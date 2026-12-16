@@ -3,8 +3,10 @@
 .checkout-delivery__header h2, .checkout-payment__header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 20px/1.4 var(--font-family-heading); }
 .checkout-delivery__header h2 svg { color: var(--color-text); }
 .checkout-delivery__header > span { color: var(--color-text-secondary); font-size: 12px; }
-.checkout-delivery__address { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 16px; border-radius: 12px; background: var(--color-surface-subtle); }
-.checkout-delivery__choice { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; grid-column: 1; grid-row: 1; cursor: pointer; }
+.checkout-delivery__address { display: grid; gap: 16px; padding: 16px; border-radius: 12px; background: var(--color-surface-subtle); }
+.checkout-delivery__list { display: grid; gap: 12px; max-height: 320px; overflow-y: auto; }
+.checkout-delivery__choice { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
+.checkout-delivery__choice--selected { border-color: var(--color-brand); background: var(--color-surface); }
 .checkout-delivery__choice input { position: absolute; opacity: 0; }
 .checkout-delivery__radio { width: 16px; height: 16px; margin-top: 4px; border: 1px solid var(--color-border-strong); border-radius: 50%; background: var(--color-surface); }
 .checkout-delivery__choice input:checked + .checkout-delivery__radio { border-color: var(--color-brand); box-shadow: inset 0 0 0 4px var(--color-surface), inset 0 0 0 10px var(--color-brand); }

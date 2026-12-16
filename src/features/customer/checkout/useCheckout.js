@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAddresses } from "../../../api/addresses.js";
+import { getAddresses, createAddress } from "../../../api/addresses.js";
 import { getCart, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
+
+// Mirrors CheckoutServiceImpl.SHIPPING_FEE until the cart API provides a quote.
+const SHIPPING_FEE = 30_000;
 
 const MESSAGES = {
   CHECKOUT_IN_PROGRESS: "Đơn hàng đang được xử lý, vui lòng thử lại sau giây lát.",
@@ -39,16 +42,19 @@ export default function useCheckout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [receipt, setReceipt] = useState(null);
-  const attempt = useRef({ key: null, addressId: null });
+  const attempt = useRef({ key: null, signature: null });
   const [vouchers, setVouchers] = useState([]);
   const [voucherBusy, setVoucherBusy] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState([]);
   const [paymentMethodId, setPaymentMethodId] = useState(null);
+  const [note, setNote] = useState("");
 
   const applyData = useCallback(([c, a, v, p]) => {
     setCart(c);
     setAddresses(a);
     setVouchers(v.items);
-    setPaymentMethodId(p[0]?.id ?? null);
+    setPaymentMethods(p);
+    setPaymentMethodId(p.find((method) => method.code === "COD")?.id ?? p[0]?.id ?? null);
     setAddressId((cur) => cur ?? (a.find((x) => x.isDefault) ?? a[0])?.id ?? null);
   }, []);
 
@@ -95,32 +101,50 @@ export default function useCheckout() {
   }, []);
 
   const submit = useCallback(async () => {
-    if (!addressId || !paymentMethodId || submitting) return;
-    // Same key for retries of the same address; new key if the address changed.
-    if (attempt.current.addressId !== addressId) {
-      attempt.current = { key: crypto.randomUUID(), addressId };
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await placeOrder({ addressId, paymentMethodId, idempotencyKey: attempt.current.key });
-      setReceipt(result); // { order, skippedItems }
-      return result;
-    } catch (err) {
-      setError(toCheckoutError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  }, [addressId, paymentMethodId, submitting]);
+      if (!addressId || !paymentMethodId || submitting) return;
+      const cleanNote = note.trim() || undefined;
+      const signature = `${addressId}|${paymentMethodId}|${cleanNote ?? ""}`;
+      if (attempt.current.signature !== signature) {
+        attempt.current = { key: crypto.randomUUID(), signature };
+      }
+      setSubmitting(true);
+      setError(null);
+      try {
+        const result = await placeOrder({
+          addressId, paymentMethodId, note: cleanNote, idempotencyKey: attempt.current.key,
+        });
+        setReceipt(result);
+        return result;
+      } catch (err) {
+        setError(toCheckoutError(err));
+      } finally {
+        setSubmitting(false);
+      }
+  }, [addressId, paymentMethodId, note, submitting]);
+
+  const addAddress = useCallback(async (payload) => {
+      const created = await createAddress(payload); // throws ApiError on failure; the dialog displays it
+      try {
+        setAddresses(await getAddresses());          // picks up default-flag changes
+      } catch {
+        setAddresses((prev) => [...prev, created]);  // refetch failed, but the create succeeded
+      }
+      setAddressId(created.id);                      // select the new address
+      return created;
+  }, []);
 
   return {
     items, cart, addresses, addressId, setAddressId,
+    note, setNote,
     subtotal: cart?.selectedSubtotal?.amount ?? 0,
     voucherDiscount: cart?.voucherDiscount?.amount ?? 0,
-    total: cart?.finalTotal?.amount ?? 0,
+    shippingFee: SHIPPING_FEE,
+    total: Number(cart?.finalTotal?.amount ?? 0) + SHIPPING_FEE,
+    paymentMethods, paymentMethodId, setPaymentMethodId,
     voucher: cart?.voucher ?? null,
     loading, submitting, error, receipt, vouchers, voucherBusy, selectVoucher,
     canSubmit: !loading && !submitting && !voucherBusy && items.length > 0 && addressId != null && paymentMethodId != null,
     submit, reload,
+    addAddress,
   };
 }

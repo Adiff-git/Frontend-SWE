@@ -1,14 +1,15 @@
 import "./BrandPartners.css";
 
-const partnerTypes = ["Authorised Reseller", "Flagship Partner", "Gaming Official", "Pro Partner", "Audio & Cinema", "Premium Sound"];
-
-export default function BrandPartners({brands}) {
+export default function BrandPartners({ brands, onSelect }) {
+  if (!brands.length) return null;
   return (
-    <section className="partners" data-node-id="3:9581" aria-label="Đối tác thương hiệu">
-      <p className="partners__heading">ĐỐI TÁC THƯƠNG HIỆU HÀNG ĐẦU</p>
+    <section className="partners" aria-label="Thương hiệu sản phẩm">
+      <p className="partners__heading">KHÁM PHÁ THEO THƯƠNG HIỆU</p>
       <div className="partners__list">
-        {brands.map((brand, index) => (
-          <div className="partner" key={brand}><strong>{brand}</strong><span>{partnerTypes[index]}</span></div>
+        {brands.map(brand => (
+          <button className="partner" key={brand.id} onClick={() => onSelect(brand.id)}>
+            <strong>{brand.name}</strong>
+          </button>
         ))}
       </div>
     </section>

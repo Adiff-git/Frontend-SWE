@@ -1,32 +1,36 @@
 import { toProductCardBase } from "../products/productMappers.js";
 import { api } from "../../../api/client";
-import { categories, heroSlides, brands, discoveryPrompts } from "../../../mocks/storefront";
 
 const formatVnd = (amount) => `${new Intl.NumberFormat("vi-VN").format(Number(amount))}₫`;
 
 export const toProductCard = (p) => ({
   ...toProductCardBase(p),
   price: p.displayPrice ? formatVnd(p.displayPrice.amount) : null,
-  brand: p.brand?.name ?? "",
   category: p.category?.name ?? "",
 });
 
-export async function getStorefront() {
-  // allSettled: if the products call fails, the rest of the homepage still renders
-  const [recs] = await Promise.allSettled([
-    api.get("/api/recommendations", { limit: 10 }, { auth: false }),
-  ]);
+async function loadRecommendations(personalized, signal) {
+  const path = personalized ? "/api/me/recommendations" : "/api/recommendations";
+  const response = await api.get(path, { limit: 10 }, { auth: personalized, signal });
+  return response.items.map(toProductCard);
+}
 
-  const productsFailed = recs.status === "rejected";
-  if (productsFailed) console.error("homepage products failed:", recs.reason);
+export async function getRecommendations(personalized, signal) {
+  if (personalized) {
+    try {
+      return { products: await loadRecommendations(true, signal), personalized: true };
+    } catch (error) {
+      if (signal.aborted || error.code === "SESSION_CHANGED") throw error;
+    }
+  }
+  return { products: await loadRecommendations(false, signal), personalized: false };
+}
 
-  return {
-    products: productsFailed ? [] : recs.value.items.map(toProductCard),
-    productsError: productsFailed,
-    // Still mock: no endpoints yet (TODO: categories, brands, banners)
-    categories,
-    brands,
-    heroSlides,
-    discoveryPrompts,
-  };
+export function getCategories(signal) {
+  return api.get("/api/categories", {}, { auth: false, signal });
+}
+
+export async function searchProducts(filters, signal) {
+  const page = await api.get("/api/products", { ...filters, size: 12 }, { auth: false, signal });
+  return { products: page.items.map(toProductCard), totalPages: page.totalPages };
 }

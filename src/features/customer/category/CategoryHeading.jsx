@@ -18,6 +18,8 @@ export default function CategoryHeading({ title, total, sortBy, onSortChange }) 
             <option value="popular">Phổ biến nhất</option>
             <option value="price-low">Giá thấp đến cao</option>
             <option value="price-high">Giá cao đến thấp</option>
+            <option value="name-asc">Tên A–Z</option>
+            <option value="name-desc">Tên Z–A</option>
           </select>
           <IconChevronDown size={15} />
         </span>

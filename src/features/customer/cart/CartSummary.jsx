@@ -37,7 +37,7 @@ export default function CartSummary({ cart, busy = false, onCheckout }) {
           <p>Chức năng đặt hàng nằm ngoài phạm vi tích hợp giỏ hàng này.</p>
         </div>
       </section>
-      <div className="cart-summary__payment" data-node-id="299:361">Thanh toán khi nhận hàng</div>
+      <div className="cart-summary__payment" data-node-id="299:361">Chọn phương thức thanh toán ở bước tiếp theo</div>
     </aside>
   );
 }

@@ -1,0 +1,26 @@
+﻿.history-menu { position: relative; display: flex; }
+.history-menu__panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 340px;
+  max-height: 75vh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 14%);
+}
+.recent-products h2 { font-size: 22px; margin: 0 0 16px; }
+.history-menu h2 { font-size: 16px; margin-bottom: 8px; }
+.recent-products__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); gap: 16px; }
+.recent-products__row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.recent-products__row img { width: 48px; height: 48px; object-fit: contain; }
+.recent-products__row strong { display: block; margin-top: 4px; }
+.header .history-menu__all { display: block; padding-top: 14px; text-align: center; color: var(--color-brand-strong); }
+.recent-products button { display: block; margin: 16px auto; background: var(--color-brand-strong); color: white; border: none; border-radius: 8px; padding: 10px 20px; cursor: pointer; }
+@media (max-width: 380px) {
+  .header:has(.history-menu) { gap: 4px; }
+  .header .header__category { padding: 0; }
+}

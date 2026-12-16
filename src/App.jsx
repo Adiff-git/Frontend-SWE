@@ -7,12 +7,14 @@ import GuestRoute from './components/GuestRoute';
 import AdminBoundary from './components/AdminBoundary';
 import LogoutConfirmationProvider from './features/customer/account/LogoutConfirmationProvider';
 import AccountLayout from './features/customer/account/AccountLayout';
+import RecentlyViewed from './features/customer/recently-viewed/RecentlyViewed';
 import HomePage from './pages/Customer/HomePage';
 import ProductListingPage from './pages/Customer/ProductListingPage';
 import ProductPage from './pages/Customer/ProductPage';
 import ComparisonPage from './pages/Customer/ComparisonPage';
 import ProfileInfoPage from './pages/Customer/ProfileInfoPage';
 import OrdersPage from './pages/Customer/OrdersPage';
+import MyReviewsScreen from './features/customer/reviews/MyReviewsScreen';
 import AddressesPage from './pages/Customer/AddressesPage';
 import CartPage from './pages/Customer/CartPage';
 import useCartCount from './features/customer/cart/useCartCount';
@@ -63,6 +65,8 @@ function App({ googleCallback }) {
               <Route path="/profile" element={<Navigate to="/profile/info" replace />} />
               <Route path="/profile/info" element={<ProfileInfoPage />} />
               <Route path="/profile/orders" element={<OrdersPage />} />
+              <Route path="/profile/recently-viewed" element={<RecentlyViewed />} />
+              <Route path="/profile/reviews" element={<MyReviewsScreen />} />
               <Route path="/profile/addresses" element={<AddressesPage />} />
             </Route>
             <Route path="/checkout" element={<CheckoutPage />} />

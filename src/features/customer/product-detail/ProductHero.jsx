@@ -99,6 +99,29 @@ export default function ProductHero({ product, inStock = true }) {
     }
   }
 
+  async function handleBuyNow() {
+  if (!option.variantId) {
+    setLocalMessage("Sản phẩm này chưa có biến thể để đặt hàng.");
+    return;
+  }
+  if (!isAuthenticated) {
+    navigate('/login', { state: { from: location } }); // they press MUA NGAY again after login
+    return;
+  }
+
+  setLocalMessage("");
+  setLocalBusy(true);
+  try {
+    await cart.buyNow(option.variantId, displayedQuantity);
+    if (user?.id) await queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
+    navigate('/checkout');
+  } catch (error) {
+    setLocalMessage(mapApiError(error));
+  } finally {
+    setLocalBusy(false);
+  }
+}
+
   return (
     <section className="product-hero" data-node-id="299:1433">
       <div className="product-hero__media">
@@ -129,7 +152,7 @@ export default function ProductHero({ product, inStock = true }) {
           incrementLabel="Tăng số lượng"
           ariaLive="polite"
         />
-        <div className="product-hero__actions"><button type="button" className="product-hero__buy" disabled={!canPurchase} onClick={() => setLocalMessage("Đây là bản xem trước, chưa hỗ trợ đặt hàng.")}><IconShoppingBag size={18} /> MUA NGAY</button><button type="button" className="product-hero__cart" disabled={!canPurchase || localBusy || cartBusy} onClick={handleAddToCart}><IconShoppingCart size={18} /> Thêm vào giỏ hàng</button></div>
+        <div className="product-hero__actions"><button type="button" className="product-hero__buy" disabled={!canPurchase || localBusy || cartBusy} onClick={handleBuyNow}><IconShoppingBag size={18} /> MUA NGAY</button><button type="button" className="product-hero__cart" disabled={!canPurchase || localBusy || cartBusy} onClick={handleAddToCart}><IconShoppingCart size={18} /> Thêm vào giỏ hàng</button></div>
         {message && <p className="product-hero__message" role="status">{message}</p>}
       </div>
     </section>

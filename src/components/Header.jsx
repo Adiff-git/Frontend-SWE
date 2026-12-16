@@ -8,10 +8,14 @@ import search from '../assets/auth/search.svg';
 import bag from '../assets/auth/bag.svg';
 import userIcon from '../assets/auth/user.svg';
 import './Header.css';
+import HistoryMenu from '../features/customer/recently-viewed/HistoryMenu';
 
 export default function Header({ cartCount = 0 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const searchQuery = location.pathname === '/products'
+    ? new URLSearchParams(location.search).get('q')?.trim() ?? ''
+    : '';
   const { user, status, retryBootstrap } = useAuth();
   const { requestLogout } = useLogoutConfirmation();
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -85,9 +89,11 @@ export default function Header({ cartCount = 0 }) {
         <button type="submit" aria-label="Tìm kiếm">
           <img src={search} alt="" width="18" height="18" />
         </button>
-        <input name="q" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" type="search" />
+        <input key={location.key} defaultValue={searchQuery} maxLength={256}
+          name="q" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" type="search" />
       </form>
 
+      <HistoryMenu key={location.key} authenticated={status === 'authenticated'} />
       <Link
         className="header__cart"
         to="/cart"

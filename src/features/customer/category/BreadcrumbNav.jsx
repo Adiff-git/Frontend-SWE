@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { IconChevronRight, IconHome } from "@tabler/icons-react";
 import "./BreadcrumbNav.css";
 
-export default function BreadcrumbNav({ categories, categoryId }) {
+export default function BreadcrumbNav({ categories, categoryId, categoryParams }) {
   // Start at the selected category and walk up through its parents
   const trail = [];
   let current = categories.find((c) => c.id === categoryId);
@@ -27,7 +27,7 @@ export default function BreadcrumbNav({ categories, categoryId }) {
           <IconChevronRight className="category-breadcrumb__separator" size={12} />
           {index === trail.length - 1
             ? <span aria-current="page">{c.name}</span>
-            : <Link to={`?categoryId=${c.id}`}>{c.name}</Link>}
+            : <Link to={`?${categoryParams(c.id)}`}>{c.name}</Link>}
         </Fragment>
       ))}
     </nav>

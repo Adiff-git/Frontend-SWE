@@ -9,6 +9,9 @@ import { Link } from "react-router-dom";
 import { formatVariantDescription } from "../products/productUtils.js";
 import "../storefront/StorefrontPage.css";
 import "./OrderConfirmation.css";
+import ReviewDialog from "../reviews/ReviewDialog";
+import useMyReviews from "../reviews/useMyReviews";
+import { orderReviewCounts } from "../reviews/reviewsApi";
 
 const SKIP_REASONS = {
   VARIANT_UNAVAILABLE: "phiên bản không còn bán",
@@ -48,6 +51,23 @@ function CancelOrder({ order }) {
 }
 
 export default function OrderConfirmation({ order, skippedItems, detail }) {
+  const pendingPreview = import.meta.env.DEV && order.status === "PENDING";
+  const canReview = detail && (order.status === "COMPLETED" || pendingPreview);
+  const history = useMyReviews(canReview);
+  const [selected, setSelected] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const counts = canReview && history.data && orderReviewCounts(order, history.data);
+
+  function reviewControl(item) {
+    if (!canReview || !item.productId || !history.data || history.isError) return null;
+    const { reviewed, total } = counts.get(item.id);
+    if (reviewed >= total) return <Link className="review-order-link" to="/profile/reviews">✓ Đã đánh giá</Link>;
+    return <>
+      {reviewed > 0 && <small>Đã đánh giá {reviewed}/{total} sản phẩm cùng phiên bản</small>}
+      <button className="review-order-link" disabled={history.isFetching}
+        onClick={() => { setSaved(false); setSelected(item); }}>Đánh giá</button>
+    </>;
+  }
   const { data: methods } = useQuery({
     queryKey: ["orders", "paymentMethods"],
     queryFn: listPaymentMethods,
@@ -80,6 +100,11 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
 
       <section className="order-confirmation__card">
         <h2>Sản phẩm</h2>
+        {canReview && history.isPending && <p role="status">Đang kiểm tra đánh giá…</p>}
+        {canReview && history.isError && <p role="alert">Không thể tải đánh giá. <button onClick={() => history.refetch()}>Thử lại</button></p>}
+        {saved && <p role="status">Đã gửi đánh giá.</p>}
+        {canReview && selected && <ReviewDialog action="create" orderId={order.id} item={selected} pendingPreview={pendingPreview}
+          onClose={() => setSelected(null)} onSaved={() => { setSelected(null); setSaved(true); }} />}
         <ul className="order-confirmation__items">
           {order.items.map((item) => <li key={item.id}>
             {item.primaryImageUrl ? <img src={item.primaryImageUrl} alt="" /> : <div className="order-confirmation__thumb" />}
@@ -87,6 +112,7 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
               <strong>{item.productNameSnapshot}</strong>
               <span>{formatVariantDescription(item.variantOptionsSnapshot, item.variantSkuSnapshot)}</span>
               <small>SL {item.quantity}</small>
+              {reviewControl(item)}
             </div>
             <b>{money(item.lineTotal.amount)}</b>
           </li>)}

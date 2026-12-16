@@ -131,6 +131,21 @@ test('toSpecificationsView returns an explicit empty collection for empty techni
   assert.deepEqual(mapped[0].items[0], ['Chip', 'A17 Pro']);
 });
 
+test('review bars use the full rating summary even when only one review is loaded', () => {
+  const { distribution } = toReviewsView(reviewPageFixture, {
+    reviewCount: 4,
+    ratingDistribution: { 5: 3, 4: 0, 3: 0, 2: 0, 1: 1 },
+  });
+  assert.deepEqual(distribution.map(({ stars, count, width }) => [stars, count, width]), [
+    [5, '3', '75.0%'],
+    [4, '0', '0.0%'],
+    [3, '0', '0.0%'],
+    [2, '0', '0.0%'],
+    [1, '1', '25.0%'],
+  ]);
+  assert.deepEqual(toReviewsView(reviewPageFixture, summaryFixture).distribution, []);
+});
+
 test('toReviewsView keeps the no-rating state and filters null review image URLs', () => {
   // "`averageRating` | number 1..5 or `null` | Yes | Two decimals; null when no reviews"
   // "`items[].rating` | integer 1..5"

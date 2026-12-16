@@ -1,0 +1,71 @@
+.my-reviews, .my-reviews article, .review-form, .review-form fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  align-content: start;
+}
+.my-reviews { width: 100%; gap: 20px; }
+.my-reviews article {
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.my-reviews h2 { font-size: 18px; }
+.my-reviews p { white-space: pre-wrap; }
+.my-reviews small, .review-form small, .review-meta { color: var(--color-text-secondary); }
+.review-actions, .review-meta, .review-images {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.review-actions { justify-content: flex-end; }
+.review-actions button:not(.button), .review-order-link, .review-upload {
+  color: var(--color-brand);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  padding: 9px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.review-actions button:disabled { opacity: .55; cursor: default; }
+.review-order-link { justify-self: start; margin-top: 8px; }
+.review-meta { font-size: 14px; }
+.review-meta span { color: var(--color-brand); font-size: 18px; }
+.review-actions button.review-danger, .review-form .review-danger, .review-form [role=alert] { color: #b42318; }
+.review-actions .review-delete { background: #b42318; }
+.review-form fieldset { border: 0; margin: 0; padding: 0; }
+.review-form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  resize: vertical;
+}
+.review-form small:empty, .my-reviews small:empty, .review-images:empty { display: none; }
+.review-form fieldset small { text-align: right; }
+.review-stars button { font-size: 34px; color: var(--color-brand); padding: 3px; background: transparent; border: none; cursor: pointer; }
+.review-images img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.review-photo, .review-upload { position: relative; }
+.review-upload { justify-self: start; overflow: hidden; }
+.review-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.review-upload:focus-within { outline: 2px solid var(--color-brand); }
+.review-photo button {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  border-radius: 50%;
+  border: none;
+  width: 24px;
+  height: 24px;
+  background: #292929;
+  color: white;
+  cursor: pointer;
+}

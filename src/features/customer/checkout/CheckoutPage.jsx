@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import AddressFormDialog from "../account/AddressFormDialog.jsx";
 import CheckoutDelivery from "./CheckoutDelivery.jsx";
 import CheckoutPayment from "./CheckoutPayment.jsx";
 import CheckoutSummary from "./CheckoutSummary.jsx";
@@ -12,9 +13,17 @@ import "./CheckoutPage.css";
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
-  const [notice, setNotice] = useState("");
+  const [addressDialogOpen, setAddressDialogOpen] = useState(false);
+  const [addressPending, setAddressPending] = useState(false);
 
-  const selectedAddress = checkout.addresses.find((a) => a.id === checkout.addressId) ?? null;
+  async function handleCreateAddress(payload) {
+    setAddressPending(true);
+    try {
+      await checkout.addAddress(payload); // must throw on failure so the form shows the error
+    } finally {
+      setAddressPending(false);
+    }
+  }
 
   async function handleConfirm() {
     const receipt = await checkout.submit(); // undefined on failure
@@ -28,6 +37,13 @@ export default function CheckoutPage() {
     return <main className="storefront checkout-page"><p role="status">Đang tải...</p></main>;
   }
 
+  if (!checkout.cart && checkout.error) {
+    return <main className="storefront checkout-page">
+      <p role="alert">Không thể tải thông tin thanh toán. {checkout.error.message}</p>
+      <button type="button" onClick={checkout.reload}>Thử lại</button>
+    </main>;
+  }
+
   if (checkout.items.length === 0) {
     return <main className="storefront checkout-page">
       <p>Không có sản phẩm nào được chọn để thanh toán.</p>
@@ -37,29 +53,37 @@ export default function CheckoutPage() {
 
   return <main className="storefront checkout-page" data-node-id="299:1930">
     <div className="checkout-page__container" data-node-id="299:1931">
-      <div className="checkout-page__breadcrumb" data-node-id="299:1932"><span>Giỏ hàng</span><span>/</span><strong>Thanh toán COD</strong></div>
+      <div className="checkout-page__breadcrumb" data-node-id="299:1932"><span>Giỏ hàng</span><span>/</span><strong>Thanh toán</strong></div>
       <div className="checkout-page__layout" data-node-id="299:1936">
         <div className="checkout-page__form">
           <CheckoutDelivery
-            address={selectedAddress}
-            addresses={checkout.addresses}
-            onSelectAddress={checkout.setAddressId}
-            onAddAddress={() => setNotice("Form thêm địa chỉ sẽ được bổ sung.")}
+              addresses={checkout.addresses}
+              addressId={checkout.addressId}
+              onSelectAddress={checkout.setAddressId}
+              note={checkout.note}
+              onNoteChange={checkout.setNote}  
+              onAddAddress={() => setAddressDialogOpen(true)}
           />
-          <CheckoutPayment />
+          <CheckoutPayment
+            methods={checkout.paymentMethods}
+            selectedId={checkout.paymentMethodId}
+            onSelect={checkout.setPaymentMethodId}
+            disabled={checkout.submitting}
+          />
         </div>
         <div className="checkout-page__aside">
           <VoucherPicker
             vouchers={checkout.vouchers}
             selectedId={checkout.voucher?.walletEntitlementId ?? null}
             clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
-            busy={checkout.voucherBusy}
+            busy={checkout.voucherBusy || checkout.submitting}
             onSelect={checkout.selectVoucher}
           />
           <CheckoutSummary
             items={checkout.items}
             subtotal={checkout.subtotal}
             voucherDiscount={checkout.voucherDiscount}
+            shippingFee={checkout.shippingFee}
             total={checkout.total}
             submitting={checkout.submitting}
             disabled={!checkout.canSubmit}
@@ -69,7 +93,12 @@ export default function CheckoutPage() {
         </div>
       </div>
       {checkout.error && <p className="checkout-page__notice" role="alert">{checkout.error.message}</p>}
-      {notice && <p className="checkout-page__notice" role="status">{notice}</p>}
     </div>
+    <AddressFormDialog
+      open={addressDialogOpen}
+      onClose={() => setAddressDialogOpen(false)}
+      onSubmit={handleCreateAddress}
+      isPending={addressPending}
+    />
   </main>;
 }

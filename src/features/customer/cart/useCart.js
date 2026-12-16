@@ -6,6 +6,7 @@ import {
   addCartItem,
   applyCartVoucher,
   changeCartVariant,
+  getCart,
   removeCartItem,
   removeCartVoucher,
   selectAllCartItems,
@@ -92,6 +93,21 @@ export function useCart() {
     || selectMutation.isPending || selectAllMutation.isPending || removeMutation.isPending
     || removeSelectedMutation.isPending || applyVoucherMutation.isPending || removeVoucherMutation.isPending;
 
+  const buyNow = async (productVariantId, quantity) => {
+    const current = await getCart();
+    const existing = current.items.find((item) => item.variantId === productVariantId);
+
+    // set the quantity if it's already in the cart, so it doesn't stack
+    const updated = existing
+      ? await quantityMutation.mutateAsync({ itemId: existing.id, quantity })
+      : await addMutation.mutateAsync({ productVariantId, quantity });
+
+    const target = updated.items.find((item) => item.variantId === productVariantId);
+
+    await selectAllMutation.mutateAsync({ selected: false });
+    await selectMutation.mutateAsync({ itemId: target.id, selected: true });
+  };
+
   return {
     cart,
     isLoading: query.isLoading,
@@ -103,6 +119,7 @@ export function useCart() {
     setNotice,
     busy,
     addItem: addMutation.mutateAsync,
+    buyNow,
     updateQuantity: quantityMutation.mutateAsync,
     changeVariant: variantMutation.mutateAsync,
     selectItem: selectMutation.mutateAsync,
