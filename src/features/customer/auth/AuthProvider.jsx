@@ -56,6 +56,7 @@ export default function AuthProvider({ children }) {
     enabled: hasStoredSession,
     staleTime: 60 * 1000,
     retry: false,
+    refetchOnWindowFocus: false,
   });
 
   const acceptSession = useCallback(async (result) => {
