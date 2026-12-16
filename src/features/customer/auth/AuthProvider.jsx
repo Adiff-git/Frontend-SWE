@@ -8,7 +8,7 @@ import { getCurrentUser, login as apiLogin, register, confirmRegistration, revok
 import { updateProfile as apiUpdateProfile } from '../../../api/profile';
 import { clearGoogleProof } from './googleFlow';
 
-const privateQuery = (query) => ['profile', 'addresses', 'orders', 'cart', 'googleConnection'].includes(query.queryKey[0]);
+const privateQuery = (query) => ['profile', 'addresses', 'orders', 'cart', 'googleConnection', 'admin'].includes(query.queryKey[0]);
 
 export default function AuthProvider({ children }) {
   const queryClient = useQueryClient();
@@ -64,6 +64,7 @@ export default function AuthProvider({ children }) {
     enabled: hasStoredSession,
     staleTime: 60 * 1000,
     retry: false,
+    refetchOnWindowFocus: false,
   });
 
   const acceptSession = useCallback(async (result) => {
