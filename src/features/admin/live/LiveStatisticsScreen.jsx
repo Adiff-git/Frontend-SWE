@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
 import Button from '../../../components/Button';
 import { getAdminBehaviorOverview } from '../../../api/adminBehavior';
 import { listAdminCategories, listAllAdminTaxonomy } from '../../../api/adminCatalog';
-import { getAdminSalesOverview } from '../../../api/adminSales';
+import {
+  exportAdminSalesStatisticsCsv,
+  getAdminSalesStatistics,
+} from '../../../api/adminSales';
 import useAuth from '../../../hooks/useAuth';
 import {
   dateInputToUtcDayEndExclusive,
@@ -14,6 +17,9 @@ import {
   hasIsoControlChar,
   isValidUuid,
   money,
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_TONES,
+  PAYMENT_METHOD_LABELS,
   PRODUCT_STATUS_LABELS,
   PRODUCT_STATUS_TONES,
   utcCalendarDaysBetween,
@@ -21,6 +27,7 @@ import {
 import { AdminTable, Alert, Badge, Empty, PageHeading, Pagination, Panel } from '../shared';
 import { useListState, useUrlSyncedInput } from '../useListState';
 import { AdminErrorAlert } from './LiveShared';
+import { useLiveAdmin } from './liveAdminContext';
 
 const EVENT_LABELS = [
   ['PRODUCT_VIEW', 'Lượt xem sản phẩm'],
@@ -29,6 +36,14 @@ const EVENT_LABELS = [
   ['WISHLIST_ADD', 'Thêm vào yêu thích'],
   ['WISHLIST_REMOVE', 'Bỏ khỏi yêu thích'],
 ];
+
+const VALID_PRESETS = new Set(['7', '30', '90', 'custom']);
+const VALID_TIMEZONES = [
+  ['UTC', 'UTC'],
+  ['Asia/Ho_Chi_Minh', 'Việt Nam (Asia/Ho_Chi_Minh)'],
+];
+const VALID_TZ_SET = new Set(VALID_TIMEZONES.map(([id]) => id));
+const VALID_BEHAVIOR_DAYS = new Set([7, 30, 90]);
 
 function buildSalesPresetWindow(preset, anchorIso) {
   if (preset === '30' || preset === 'custom') return { from: undefined, to: undefined };
@@ -40,20 +55,65 @@ function buildSalesPresetWindow(preset, anchorIso) {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
-function SalesOverviewSection({
-  preset,
+function formatGrowthPct(raw) {
+  if (raw === null || raw === undefined) return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  const sign = num > 0 ? '+' : '';
+  return `${sign}${num.toFixed(2)}%`;
+}
+
+function growthTone(raw, { invert = false } = {}) {
+  if (raw === null || raw === undefined) return 'neutral';
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num === 0) return 'neutral';
+  const positive = invert ? num < 0 : num > 0;
+  return positive ? 'success' : 'warning';
+}
+
+function formatSharePct(raw) {
+  if (raw === null || raw === undefined) return '—';
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return String(raw);
+  return `${num.toFixed(2)}%`;
+}
+
+function triggerCsvDownload(text, filename) {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const href = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = href;
+  anchor.download = filename || 'sales-statistics.csv';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+function SalesStatisticsSection({
+  params,
+  update,
+  updateMany,
+  size,
+  requestedPage,
+  invalidPage,
+  invalidOffset,
+  clear,
   anchorIso,
-  customFrom,
-  customTo,
-  onPresetChange,
-  onCustomDateChange,
   onRefreshAnchor,
 }) {
   const { generation } = useAuth();
+  const { notify } = useLiveAdmin();
   const location = useLocation();
-  const { params, update, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
-    maxOffset: 10_000,
-  });
+
+  const rawPreset = params.get('preset') || '30';
+  const preset = VALID_PRESETS.has(rawPreset) ? rawPreset : '30';
+  const customFrom = params.get('from') || '';
+  const customTo = params.get('to') || '';
+  const rawTz = params.get('tz') || 'UTC';
+  const timezone = VALID_TZ_SET.has(rawTz) ? rawTz : 'UTC';
+  const compare = params.get('compare') !== 'false';
 
   const q = (params.get('q') || '').trim();
   const rawCategory = params.get('category') || '';
@@ -66,13 +126,25 @@ function SalesOverviewSection({
     { navigationKey: `${location.key}|${location.search}` },
   );
 
-  const handleClear = () => {
+  const handleClearProductFilters = () => {
     search.reset();
-    clear();
+    updateMany({ q: '', category: '', sort: '', page: '' });
+  };
+
+  const handlePresetChange = (nextPreset) => {
+    if (nextPreset === '7' || nextPreset === '90') {
+      onRefreshAnchor();
+    }
+    updateMany({
+      preset: nextPreset === '30' ? '' : nextPreset,
+      ...(nextPreset !== 'custom' ? { from: '', to: '' } : {}),
+      page: '',
+    });
   };
 
   const customIncomplete = preset === 'custom' && (!customFrom || !customTo);
-  const customInvalidOrder = preset === 'custom' && Boolean(customFrom && customTo && customFrom > customTo);
+  const customInvalidOrder =
+    preset === 'custom' && Boolean(customFrom && customTo && customFrom > customTo);
   const customDaySpan =
     preset === 'custom' && customFrom && customTo && !customInvalidOrder
       ? utcCalendarDaysBetween(customFrom, customTo)
@@ -99,7 +171,8 @@ function SalesOverviewSection({
   const toIso = preset === 'custom' ? parsedToIso : presetWindow.to;
 
   const invalidQuery = Boolean(q) && ([...q].length > 100 || hasIsoControlChar(q));
-  const hasRangeBlock = customIncomplete || customInvalidOrder || customTooLong || customInvalidDate;
+  const hasRangeBlock =
+    customIncomplete || customInvalidOrder || customTooLong || customInvalidDate;
   const hasPageError = invalidPage || invalidOffset;
   const hasValidationBlock = hasRangeBlock || invalidQuery || hasPageError;
 
@@ -110,30 +183,31 @@ function SalesOverviewSection({
     retry: false,
   });
 
+  const queryParams = {
+    from: fromIso,
+    to: toIso,
+    page: requestedPage - 1,
+    size,
+    sort,
+    categoryId: categoryId || undefined,
+    q,
+    timezone,
+    compare,
+  };
+
   const salesQuery = useQuery({
-    queryKey: [
-      'admin',
-      'sales',
-      'overview',
-      'statistics',
-      generation,
-      { fromIso, toIso, page: requestedPage - 1, size, sort, categoryId, q },
-    ],
-    queryFn: ({ signal }) =>
-      getAdminSalesOverview(
-        {
-          from: fromIso,
-          to: toIso,
-          page: requestedPage - 1,
-          size,
-          sort,
-          categoryId: categoryId || undefined,
-          q,
-        },
-        { signal },
-      ),
+    queryKey: ['admin', 'sales', 'statistics', generation, { preset, ...queryParams }],
+    queryFn: ({ signal }) => getAdminSalesStatistics(queryParams, { signal }),
     enabled: !hasValidationBlock,
     retry: false,
+  });
+
+  const exportMutation = useMutation({
+    mutationFn: () => exportAdminSalesStatisticsCsv(queryParams),
+    onSuccess: ({ text, filename }) => {
+      triggerCsvDownload(text, filename);
+      notify(`Đã xuất báo cáo CSV (${filename}).`);
+    },
   });
 
   const handleRefresh = () => {
@@ -145,14 +219,23 @@ function SalesOverviewSection({
   };
 
   const data = salesQuery.data;
+  const summary = data?.summary;
+  const refundSummary = data?.refundSummary;
+  const paymentBreakdown = data?.paymentBreakdown || [];
+  const statusBreakdown = data?.statusBreakdown || [];
+  const growth = data?.comparison?.growthPct || null;
   const dailyTrend = data?.dailyTrend || [];
   const topProducts = data?.topProducts;
   const productRows = topProducts?.items || [];
   const totalElements = topProducts?.totalElements ?? 0;
-  const maxDailyValue = Math.max(1, ...dailyTrend.map((d) => Number(d.completedOrderValue?.amount) || 0));
-  const hasFilters = Boolean(q || search.value || categoryId || sort !== 'units');
-  const showPagination = !hasValidationBlock && !salesQuery.error && (totalElements > 0 || requestedPage > 1);
-  const periodTimezone = data?.period?.timezone || 'UTC';
+  const maxDailyValue = Math.max(
+    1,
+    ...dailyTrend.map((d) => Number(d.netRevenue?.amount ?? d.completedOrderValue?.amount) || 0),
+  );
+  const hasProductFilters = Boolean(q || search.value || categoryId || sort !== 'units');
+  const showPagination =
+    !hasValidationBlock && !salesQuery.error && (totalElements > 0 || requestedPage > 1);
+  const periodTimezone = data?.period?.timezone || timezone;
   const showLoading = !hasValidationBlock && !salesQuery.error && salesQuery.isFetching && !data;
 
   return (
@@ -162,17 +245,28 @@ function SalesOverviewSection({
         description={
           data?.period && !hasValidationBlock
             ? `${formatDateTime(data.period.from, { timeZone: periodTimezone })} – ${formatDateTime(data.period.to, { timeZone: periodTimezone })} (${periodTimezone})`
-            : 'Chọn khoảng thời gian tổng hợp đơn hàng và doanh thu (mốc ngày theo UTC, tối đa 366 ngày).'
+            : 'Chọn khoảng thời gian, múi giờ hiển thị và tùy chọn so sánh kỳ trước (tối đa 366 ngày).'
         }
         actions={
-          <Button
-            size="compact"
-            emphasis="outline"
-            onClick={handleRefresh}
-            disabled={salesQuery.isFetching || hasValidationBlock}
-          >
-            {salesQuery.isFetching ? 'Đang tải…' : 'Làm mới'}
-          </Button>
+          <div className="admin-actions">
+            <Button
+              size="compact"
+              emphasis="outline"
+              loading={exportMutation.isPending}
+              disabled={hasValidationBlock || salesQuery.isPending || exportMutation.isPending}
+              onClick={() => exportMutation.mutate()}
+            >
+              Xuất CSV
+            </Button>
+            <Button
+              size="compact"
+              emphasis="outline"
+              onClick={handleRefresh}
+              disabled={salesQuery.isFetching || hasValidationBlock}
+            >
+              {salesQuery.isFetching ? 'Đang tải…' : 'Làm mới'}
+            </Button>
+          </div>
         }
       >
         <div className="admin-tabs" aria-label="Chọn khoảng thời gian doanh số">
@@ -186,44 +280,69 @@ function SalesOverviewSection({
               key={key}
               type="button"
               aria-pressed={preset === key}
-              onClick={() => {
-                onPresetChange(key);
-                if (requestedPage > 1) update('page', '');
-              }}
+              onClick={() => handlePresetChange(key)}
             >
               {label}
             </button>
           ))}
         </div>
 
-        {preset === 'custom' && (
-          <div className="admin-toolbar">
-            <label>
-              Từ ngày (UTC){' '}
-              <input
-                type="date"
-                aria-label="Từ ngày"
-                value={customFrom}
-                onChange={(e) => {
-                  onCustomDateChange('from', e.target.value);
-                  if (requestedPage > 1) update('page', '');
-                }}
-              />
-            </label>
-            <label>
-              Đến ngày (UTC){' '}
-              <input
-                type="date"
-                aria-label="Đến ngày"
-                value={customTo}
-                onChange={(e) => {
-                  onCustomDateChange('to', e.target.value);
-                  if (requestedPage > 1) update('page', '');
-                }}
-              />
-            </label>
-          </div>
-        )}
+        <div className="admin-toolbar">
+          {preset === 'custom' && (
+            <>
+              <label>
+                Từ ngày (UTC){' '}
+                <input
+                  type="date"
+                  aria-label="Từ ngày"
+                  value={customFrom}
+                  onChange={(e) => updateMany({ from: e.target.value, page: '' })}
+                />
+              </label>
+              <label>
+                Đến ngày (UTC){' '}
+                <input
+                  type="date"
+                  aria-label="Đến ngày"
+                  value={customTo}
+                  onChange={(e) => updateMany({ to: e.target.value, page: '' })}
+                />
+              </label>
+            </>
+          )}
+          <label>
+            Múi giờ{' '}
+            <select
+              aria-label="Múi giờ thống kê"
+              value={timezone}
+              onChange={(e) => update('tz', e.target.value === 'UTC' ? '' : e.target.value)}
+            >
+              {VALID_TIMEZONES.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={compare}
+              onChange={(e) => update('compare', e.target.checked ? '' : 'false')}
+            />
+            <span>So sánh kỳ trước</span>
+          </label>
+          {(preset !== '30' || timezone !== 'UTC' || !compare) && (
+            <Button
+              size="compact"
+              emphasis="outline"
+              onClick={() => {
+                search.reset();
+                clear();
+              }}
+            >
+              Đặt lại mặc định
+            </Button>
+          )}
+        </div>
 
         {customIncomplete && (
           <p className="admin-helper">
@@ -237,9 +356,10 @@ function SalesOverviewSection({
         {customInvalidDate && (
           <Alert>Ngày bắt đầu hoặc ngày kết thúc không hợp lệ (hỗ trợ năm 0001–9999).</Alert>
         )}
+        {exportMutation.error && <AdminErrorAlert error={exportMutation.error} />}
       </Panel>
 
-      {salesQuery.error && (
+      {!hasValidationBlock && salesQuery.error && (
         <AdminErrorAlert
           error={salesQuery.error}
           onReload={handleRefresh}
@@ -251,39 +371,179 @@ function SalesOverviewSection({
         <div className="admin-loading" role="status">Đang tải thống kê doanh số…</div>
       )}
 
-      {!hasValidationBlock && !salesQuery.error && data && (
+      {!hasValidationBlock && !salesQuery.error && data && summary && (
         <>
           <div className="admin-metrics">
             <div>
-              <span>Doanh thu đơn hoàn tất</span>
-              <strong>{money(data.completedOrderValue?.amount)}</strong>
-              <small>Cập nhật {formatDateTime(data.asOf)}</small>
+              <span>Doanh thu thuần (chưa gồm ship)</span>
+              <strong>{money(summary.netRevenue?.amount)}</strong>
+              <small>
+                {formatGrowthPct(growth?.netRevenuePct) ? (
+                  <Badge tone={growthTone(growth.netRevenuePct)}>
+                    {formatGrowthPct(growth.netRevenuePct)} vs kỳ trước
+                  </Badge>
+                ) : (
+                  `Cập nhật ${formatDateTime(data.asOf)}`
+                )}
+              </small>
+            </div>
+            <div>
+              <span>Giá trị đơn hoàn tất (gồm ship)</span>
+              <strong>{money(summary.completedOrderValue?.amount)}</strong>
+              <small>
+                GMV: {money(summary.grossMerchandiseValue?.amount)} · Giảm giá: {money(summary.voucherDiscountTotal?.amount)}
+              </small>
+            </div>
+            <div>
+              <span>Giá trị đơn trung bình (AOV)</span>
+              <strong>
+                {summary.averageOrderValue ? money(summary.averageOrderValue.amount) : '—'}
+              </strong>
+              <small>
+                {formatGrowthPct(growth?.averageOrderValuePct) ? (
+                  <Badge tone={growthTone(growth.averageOrderValuePct)}>
+                    {formatGrowthPct(growth.averageOrderValuePct)} vs kỳ trước
+                  </Badge>
+                ) : (
+                  `Phí ship: ${money(summary.shippingFeeTotal?.amount)}`
+                )}
+              </small>
+            </div>
+            <div>
+              <span>Tiền mặt / Điểm đã chi</span>
+              <strong>{money(summary.cashRevenue?.amount)}</strong>
+              <small>
+                Điểm quy đổi: {money(summary.pointsRedeemedRevenue?.amount)}
+              </small>
             </div>
             <div>
               <span>Tổng đơn đã đặt</span>
-              <strong>{formatInteger(data.ordersPlaced ?? 0)}</strong>
-              <small>Trong kỳ</small>
+              <strong>{formatInteger(summary.ordersPlaced ?? 0)}</strong>
+              <small>
+                {formatGrowthPct(growth?.ordersPlacedPct) ? (
+                  <Badge tone={growthTone(growth.ordersPlacedPct)}>
+                    {formatGrowthPct(growth.ordersPlacedPct)}
+                  </Badge>
+                ) : (
+                  'Trong kỳ'
+                )}
+              </small>
             </div>
             <div>
               <span>Đơn hoàn tất</span>
-              <strong>{formatInteger(data.completedOrders ?? 0)}</strong>
-              <small>Đóng góp doanh thu</small>
+              <strong>{formatInteger(summary.completedOrders ?? 0)}</strong>
+              <small>
+                {formatGrowthPct(growth?.completedOrdersPct) ? (
+                  <Badge tone={growthTone(growth.completedOrdersPct)}>
+                    {formatGrowthPct(growth.completedOrdersPct)}
+                  </Badge>
+                ) : (
+                  'Đóng góp doanh thu'
+                )}
+              </small>
             </div>
             <div>
               <span>Đơn đã hủy</span>
-              <strong>{formatInteger(data.cancelledOrders ?? 0)}</strong>
-              <small>Trong kỳ</small>
+              <strong>{formatInteger(summary.cancelledOrders ?? 0)}</strong>
+              <small>
+                {formatGrowthPct(growth?.cancelledOrdersPct) ? (
+                  <Badge tone={growthTone(growth.cancelledOrdersPct, { invert: true })}>
+                    {formatGrowthPct(growth.cancelledOrdersPct)}
+                  </Badge>
+                ) : (
+                  'Trong kỳ'
+                )}
+              </small>
             </div>
             <div>
               <span>Sản phẩm đã bán</span>
-              <strong>{formatInteger(data.completedUnitsSold ?? 0)}</strong>
-              <small>Tổng số lượng</small>
+              <strong>{formatInteger(summary.completedUnitsSold ?? 0)}</strong>
+              <small>
+                {formatGrowthPct(growth?.completedUnitsSoldPct) ? (
+                  <Badge tone={growthTone(growth.completedUnitsSoldPct)}>
+                    {formatGrowthPct(growth.completedUnitsSoldPct)}
+                  </Badge>
+                ) : (
+                  'Tổng số lượng'
+                )}
+              </small>
             </div>
           </div>
 
+          <div className="admin-split admin-split--equal">
+            <Panel title="Phân bổ theo trạng thái đơn">
+              <AdminTable
+                label="Phân bổ theo trạng thái đơn"
+                columns={[
+                  { label: 'Trạng thái' },
+                  { label: 'Số đơn' },
+                  { label: 'Tổng thanh toán' },
+                  { label: 'Hàng hóa thuần' },
+                ]}
+              >
+                {statusBreakdown.map((row) => (
+                  <tr key={row.status}>
+                    <td>
+                      <Badge tone={ORDER_STATUS_TONES[row.status] || 'neutral'}>
+                        {ORDER_STATUS_LABELS[row.status] || row.status}
+                      </Badge>
+                    </td>
+                    <td><strong>{formatInteger(row.orderCount ?? 0)}</strong></td>
+                    <td>{money(row.payableTotal?.amount)}</td>
+                    <td>{money(row.netMerchandiseTotal?.amount)}</td>
+                  </tr>
+                ))}
+              </AdminTable>
+            </Panel>
+
+            <Panel title="Phương thức thanh toán & Hoàn điểm">
+              {paymentBreakdown.length === 0 ? (
+                <p className="admin-helper">Chưa có đơn hoàn tất theo phương thức thanh toán trong kỳ.</p>
+              ) : (
+                <AdminTable
+                  label="Phân bổ theo phương thức thanh toán"
+                  columns={[
+                    { label: 'Phương thức' },
+                    { label: 'Đơn hoàn tất' },
+                    { label: 'Doanh thu thuần' },
+                    { label: 'Giá trị đơn' },
+                  ]}
+                >
+                  {paymentBreakdown.map((pm) => (
+                    <tr key={pm.methodCode}>
+                      <td>
+                        <strong>{PAYMENT_METHOD_LABELS[pm.methodCode] || pm.methodCode}</strong>
+                      </td>
+                      <td>{formatInteger(pm.completedOrders ?? 0)}</td>
+                      <td>{money(pm.netRevenue?.amount)}</td>
+                      <td><strong>{money(pm.completedOrderValue?.amount)}</strong></td>
+                    </tr>
+                  ))}
+                </AdminTable>
+              )}
+
+              {refundSummary && (
+                <dl className="admin-key-values" style={{ marginTop: 16 }}>
+                  <div>
+                    <dt>Hoàn điểm hủy đơn ({formatInteger(refundSummary.orderRefundCount ?? 0)} lượt)</dt>
+                    <dd>{money(refundSummary.orderRefundAmount?.amount)}</dd>
+                  </div>
+                  <div>
+                    <dt>Bồi hoàn thanh toán ({formatInteger(refundSummary.paymentCreditCount ?? 0)} lượt)</dt>
+                    <dd>{money(refundSummary.paymentCreditAmount?.amount)}</dd>
+                  </div>
+                  <div>
+                    <dt>Rút tiền mặt tại cửa hàng ({formatInteger(refundSummary.cashOutCount ?? 0)} lượt)</dt>
+                    <dd>{money(refundSummary.cashOutAmount?.amount)}</dd>
+                  </div>
+                </dl>
+              )}
+            </Panel>
+          </div>
+
           <Panel
-            title="Xu hướng doanh thu theo ngày (UTC)"
-            description="Đơn vị: VND (tính trên các đơn hoàn tất)."
+            title={`Xu hướng doanh thu theo ngày (${periodTimezone})`}
+            description="Đơn vị: VND (thanh đo theo doanh thu thuần của các đơn hoàn tất; cuộn dọc khi khoảng ngày dài)."
           >
             {dailyTrend.length === 0 ? (
               <Empty
@@ -293,7 +553,8 @@ function SalesOverviewSection({
             ) : (
               <div className="admin-trends">
                 {dailyTrend.map((day) => {
-                  const amount = Number(day.completedOrderValue?.amount) || 0;
+                  const amount =
+                    Number(day.netRevenue?.amount ?? day.completedOrderValue?.amount) || 0;
                   return (
                     <div key={day.date}>
                       <span>{day.date}</span>
@@ -304,7 +565,8 @@ function SalesOverviewSection({
                         max={maxDailyValue}
                       />
                       <strong>
-                        {money(day.completedOrderValue?.amount)} · {day.completedOrders} đơn ({day.unitsSold} sp)
+                        {money(day.netRevenue?.amount ?? day.completedOrderValue?.amount)} ·{' '}
+                        {formatInteger(day.completedOrders ?? 0)} đơn ({formatInteger(day.unitsSold ?? 0)} sp)
                       </strong>
                     </div>
                   );
@@ -318,11 +580,15 @@ function SalesOverviewSection({
       <Panel
         title="Top sản phẩm bán chạy"
         description={
-          Number(data?.unlinkedProducts?.unitsSold) > 0
-            ? `Bao gồm ${data.unlinkedProducts.unitsSold} sản phẩm không còn liên kết (${money(data.unlinkedProducts.merchandiseSalesValue?.amount)}).`
+          !hasValidationBlock && Number(data?.unlinkedProducts?.unitsSold) > 0
+            ? `Bao gồm ${formatInteger(data.unlinkedProducts.unitsSold)} sản phẩm không còn liên kết (${money(data.unlinkedProducts.merchandiseSalesValue?.amount)}${data.unlinkedProducts.revenueContributionPct != null ? ` · ${formatSharePct(data.unlinkedProducts.revenueContributionPct)}` : ''}).`
             : undefined
         }
-        actions={<Badge tone="brand">{totalElements} sản phẩm</Badge>}
+        actions={
+          !hasValidationBlock ? (
+            <Badge tone="brand">{formatInteger(totalElements)} sản phẩm</Badge>
+          ) : null
+        }
       >
         <div className="admin-toolbar">
           <input
@@ -357,8 +623,8 @@ function SalesOverviewSection({
             <option value="units">Theo số lượng bán</option>
             <option value="value">Theo doanh số</option>
           </select>
-          {hasFilters && (
-            <Button size="compact" emphasis="outline" onClick={handleClear}>
+          {hasProductFilters && (
+            <Button size="compact" emphasis="outline" onClick={handleClearProductFilters}>
               Xóa bộ lọc
             </Button>
           )}
@@ -381,7 +647,11 @@ function SalesOverviewSection({
         {!hasValidationBlock && !salesQuery.error && data && (
           productRows.length === 0 ? (
             <Empty
-              title={requestedPage > 1 && totalElements > 0 ? 'Trang này không còn sản phẩm' : 'Chưa có sản phẩm bán được'}
+              title={
+                requestedPage > 1 && totalElements > 0
+                  ? 'Trang này không còn sản phẩm'
+                  : 'Chưa có sản phẩm bán được'
+              }
               description="Thử từ khóa khác hoặc mở rộng khoảng ngày."
             >
               <div className="admin-actions">
@@ -390,8 +660,8 @@ function SalesOverviewSection({
                     Quay về trang 1
                   </Button>
                 )}
-                {hasFilters && (
-                  <Button size="compact" emphasis="outline" onClick={handleClear}>
+                {hasProductFilters && (
+                  <Button size="compact" emphasis="outline" onClick={handleClearProductFilters}>
                     Xóa bộ lọc
                   </Button>
                 )}
@@ -401,11 +671,12 @@ function SalesOverviewSection({
             <AdminTable
               label="Sản phẩm đóng góp doanh thu"
               columns={[
-                { label: 'Sản phẩm' },
+                { label: 'Sản phẩm / SKU' },
                 { label: 'Trạng thái' },
                 { label: 'Tồn kho' },
                 { label: 'Đã bán' },
                 { label: 'Doanh số hàng hóa' },
+                { label: 'Tỷ trọng' },
               ]}
             >
               {productRows.map((item, idx) => (
@@ -418,6 +689,9 @@ function SalesOverviewSection({
                     ) : (
                       <span>{item.productNameSnapshot}</span>
                     )}
+                    {item.primarySku && (
+                      <small className="admin-block-muted">{item.primarySku}</small>
+                    )}
                   </td>
                   <td>
                     {item.status ? (
@@ -428,9 +702,10 @@ function SalesOverviewSection({
                       '—'
                     )}
                   </td>
-                  <td>{item.onHand ?? '—'}</td>
+                  <td>{item.onHand != null ? formatInteger(item.onHand) : '—'}</td>
                   <td><strong>{formatInteger(item.unitsSold ?? 0)}</strong></td>
                   <td><strong>{money(item.merchandiseSalesValue?.amount)}</strong></td>
+                  <td>{formatSharePct(item.revenueContributionPct)}</td>
                 </tr>
               ))}
             </AdminTable>
@@ -521,14 +796,14 @@ function BehaviorOverviewSection({ days, onDaysChange }) {
                 {EVENT_LABELS.map(([key, label]) => (
                   <div key={key}>
                     <span>{label}</span>
-                    <strong>{new Intl.NumberFormat('vi-VN').format(counts[key] ?? 0)}</strong>
+                    <strong>{formatInteger(counts[key] ?? 0)}</strong>
                     <small>{key}</small>
                   </div>
                 ))}
               </div>
             </Panel>
 
-            <div className="admin-split" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <div className="admin-split admin-split--equal">
               <Panel title="Top sản phẩm được xem nhiều">
                 {viewed.length === 0 ? (
                   <Empty title="Chưa có dữ liệu lượt xem" description="Chưa ghi nhận lượt xem sản phẩm trong khoảng thời gian này." />
@@ -544,7 +819,7 @@ function BehaviorOverviewSection({ days, onDaysChange }) {
                             {item.productId}
                           </Link>
                         </td>
-                        <td><strong>{new Intl.NumberFormat('vi-VN').format(item.count)}</strong></td>
+                        <td><strong>{formatInteger(item.count)}</strong></td>
                       </tr>
                     ))}
                   </AdminTable>
@@ -566,7 +841,7 @@ function BehaviorOverviewSection({ days, onDaysChange }) {
                             {item.productId}
                           </Link>
                         </td>
-                        <td><strong>{new Intl.NumberFormat('vi-VN').format(item.count)}</strong></td>
+                        <td><strong>{formatInteger(item.count)}</strong></td>
                       </tr>
                     ))}
                   </AdminTable>
@@ -586,7 +861,7 @@ function BehaviorOverviewSection({ days, onDaysChange }) {
                     <div key={term.query}>
                       <span>{term.query}</span>
                       <meter aria-label={`Tìm kiếm ${term.query}`} value={term.count} min="0" max={maxSearchCount} />
-                      <strong>{new Intl.NumberFormat('vi-VN').format(term.count)} lượt</strong>
+                      <strong>{formatInteger(term.count)} lượt</strong>
                     </div>
                   ))}
                 </div>
@@ -600,30 +875,19 @@ function BehaviorOverviewSection({ days, onDaysChange }) {
 }
 
 export default function LiveStatisticsScreen() {
-  const [tab, setTab] = useState('sales');
-  const [preset, setPreset] = useState('30');
+  const { params, update, updateMany, size, requestedPage, invalidPage, invalidOffset, clear } =
+    useListState({ maxOffset: 10_000 });
   const [anchorIso, setAnchorIso] = useState(() => new Date().toISOString());
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
-  const [behaviorDays, setBehaviorDays] = useState(7);
 
-  const handlePresetChange = (nextPreset) => {
-    setPreset(nextPreset);
-    if (nextPreset === '7' || nextPreset === '90') {
-      setAnchorIso(new Date().toISOString());
-    }
-  };
-
-  const handleCustomDateChange = (which, value) => {
-    if (which === 'from') setCustomFrom(value);
-    else setCustomTo(value);
-  };
+  const tab = params.get('tab') === 'behavior' ? 'behavior' : 'sales';
+  const rawDays = Number(params.get('days'));
+  const behaviorDays = VALID_BEHAVIOR_DAYS.has(rawDays) ? rawDays : 7;
 
   return (
     <>
       <PageHeading
         title="Thống kê & Phân tích"
-        description="Theo dõi doanh số bán hàng, hiệu suất sản phẩm và hành vi người dùng."
+        description="Theo dõi doanh số chi tiết, so sánh kỳ trước, xuất báo cáo CSV và phân tích hành vi người dùng."
       >
         <Link className="admin-link-button admin-link-button--outline" to="/admin/products/overview">
           Tổng quan sản phẩm
@@ -631,26 +895,40 @@ export default function LiveStatisticsScreen() {
       </PageHeading>
 
       <div className="admin-tabs" aria-label="Chuyển loại thống kê">
-        <button type="button" aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>
+        <button
+          type="button"
+          aria-pressed={tab === 'sales'}
+          onClick={() => update('tab', '')}
+        >
           Doanh số & Đơn hàng
         </button>
-        <button type="button" aria-pressed={tab === 'behavior'} onClick={() => setTab('behavior')}>
+        <button
+          type="button"
+          aria-pressed={tab === 'behavior'}
+          onClick={() => update('tab', 'behavior')}
+        >
           Hành vi người dùng
         </button>
       </div>
 
       {tab === 'sales' ? (
-        <SalesOverviewSection
-          preset={preset}
+        <SalesStatisticsSection
+          params={params}
+          update={update}
+          updateMany={updateMany}
+          size={size}
+          requestedPage={requestedPage}
+          invalidPage={invalidPage}
+          invalidOffset={invalidOffset}
+          clear={clear}
           anchorIso={anchorIso}
-          customFrom={customFrom}
-          customTo={customTo}
-          onPresetChange={handlePresetChange}
-          onCustomDateChange={handleCustomDateChange}
           onRefreshAnchor={() => setAnchorIso(new Date().toISOString())}
         />
       ) : (
-        <BehaviorOverviewSection days={behaviorDays} onDaysChange={setBehaviorDays} />
+        <BehaviorOverviewSection
+          days={behaviorDays}
+          onDaysChange={(nextDays) => update('days', nextDays === 7 ? '' : String(nextDays))}
+        />
       )}
     </>
   );
