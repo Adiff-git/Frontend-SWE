@@ -26,7 +26,7 @@ export const confirmRegistration = (pending, code, password, options) => startSe
   registrationCredential: pending.registrationCredential, challengeId: pending.challengeId, code, password,
 }, { ...options, expectedStatus: 201 });
 export const login = (identifier, password, options) => startSession('/api/auth/login', { identifier, password }, options);
-export const changePassword = (currentPassword, newPassword) => api.put('/api/auth/password', { currentPassword, newPassword }, { autoRefresh: false, expectedStatus: 204 });
+export const changePassword = (currentPassword, newPassword) => api.put('/api/auth/password', { currentPassword, newPassword }, { expectedStatus: 204 });
 export async function revokeToken(refreshToken) {
   if (!refreshToken) return;
   try { await api.post('/api/auth/logout', { refreshToken }, { auth: false }); } catch { /* Local logout is authoritative for this browser. */ }

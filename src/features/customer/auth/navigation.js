@@ -4,6 +4,10 @@ const AUTH_ROUTES = new Set([
   '/login',
   '/signup',
   '/signup/verify',
+  '/register',
+  '/register/verify',
+  '/forgot-password',
+  '/reset-password',
   '/login/forget',
   '/login/reset',
   '/auth/google/callback',
@@ -18,6 +22,25 @@ function hasControlChars(text) {
     }
   }
   return false;
+}
+
+let pendingAuthFlash = null;
+
+export function setAuthFlash(kind) {
+  pendingAuthFlash = kind ? { kind, at: Date.now() } : null;
+}
+
+export function peekAuthFlash() {
+  if (!pendingAuthFlash) return null;
+  if (Date.now() - pendingAuthFlash.at > 5000) {
+    pendingAuthFlash = null;
+    return null;
+  }
+  return pendingAuthFlash.kind;
+}
+
+export function clearAuthFlash() {
+  pendingAuthFlash = null;
 }
 
 export function isLiveAdminEnabled() {
