@@ -11,9 +11,7 @@ const mockViewModel = {
   highlights: mock.highlights,
   specifications: mock.specifications,
   reviews: mock.reviews,
-  summary: mock.summary,           // only if your mock file exports it
-  distribution: mock.distribution, // same
-  similarProducts: mock.similarProducts ?? [],
+  similarProducts: [],
   reviewCount: mock.reviews.length,
   averageRating: null,
 };

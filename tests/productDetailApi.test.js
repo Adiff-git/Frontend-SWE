@@ -167,6 +167,7 @@ test('toSimilarProductView formats prices and returns ProductCard-compatible fie
     price: '150.000₫',
     oldPrice: null,
     status: 'Còn hàng',
+    inStock: true,
     colors: [],
     colorName: '',
     specs: ['Điện thoại'],
