@@ -20,8 +20,12 @@ function hasControlChars(text) {
   return false;
 }
 
-function isLiveAdminEnabled() {
-  return Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV && BASE_URL);
+export function isLiveAdminEnabled() {
+  const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined;
+  return Boolean(
+    BASE_URL ||
+      (env && !env.DEV && String(env.VITE_ENABLE_MOCK || '').toLowerCase() === 'false'),
+  );
 }
 
 /**
