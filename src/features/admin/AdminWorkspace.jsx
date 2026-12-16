@@ -1,10 +1,8 @@
-import { BASE_URL } from '../../api/client';
 import { asset } from './adminAssets';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AdminProvider from './AdminProvider';
 import { useAdmin } from './adminContext';
-import LiveAdminWorkspace from './live/LiveAdminWorkspace';
 import { Empty, Icon } from './shared';
 import ProductsScreen from './ProductsScreen';
 import ProductEditor from './ProductEditor';
@@ -13,13 +11,12 @@ import OverviewScreen from './OverviewScreen';
 import OrdersScreen from './OrdersScreen';
 import CustomersScreen from './CustomersScreen';
 import SettingsScreen from './SettingsScreen';
-import ReviewsScreen from './ReviewsScreen';
 import PromotionsScreen from './PromotionsScreen';
 import StatisticsScreen from './StatisticsScreen';
 import ImportScreen from './ImportScreen';
 import './admin.css';
 
-const navigation = [['products', 'Sản phẩm'], ['categories', 'Danh mục'], ['brands', 'Thương hiệu'], ['orders', 'Đơn hàng'], ['customers', 'Khách hàng'], ['promotions', 'Khuyến mãi'], ['reviews', 'Đánh giá'], ['statistics', 'Thống kê'], ['settings', 'Cài đặt cửa hàng']];
+const navigation = [['products', 'Sản phẩm'], ['categories', 'Danh mục'], ['brands', 'Thương hiệu'], ['orders', 'Đơn hàng'], ['customers', 'Khách hàng'], ['promotions', 'Khuyến mãi'], ['statistics', 'Thống kê'], ['settings', 'Cài đặt cửa hàng']];
 function Workspace() {
   const { pathname } = useLocation();
   const { notice, setNotice } = useAdmin();
@@ -69,7 +66,6 @@ function Workspace() {
           <Route path="customers" element={<CustomersScreen key={pathname} />} />
           <Route path="customers/:customerId" element={<CustomersScreen key={pathname} />} />
           <Route path="settings" element={<SettingsScreen />} />
-          <Route path="reviews" element={<ReviewsScreen />} />
           <Route path="promotions" element={<PromotionsScreen key={pathname} />} />
           <Route path="promotions/new" element={<PromotionsScreen create key={pathname} />} />
           <Route path="promotions/:promotionId/edit" element={<PromotionsScreen key={pathname} />} />
@@ -82,5 +78,5 @@ function Workspace() {
   </div>;
 }
 export default function AdminWorkspace() {
-  return BASE_URL ? <LiveAdminWorkspace /> : <AdminProvider><Workspace /></AdminProvider>;
+  return <AdminProvider><Workspace /></AdminProvider>;
 }
