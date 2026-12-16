@@ -170,3 +170,22 @@ test('PKCE creates an S256 challenge from its random verifier', async () => {
   const expected = btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   assert.equal(challenge, expected);
 });
+
+test('tab-only rotation and repeated clear preserve the remembered account without adopting it', () => {
+  resetSession();
+  tokens.setRefresh('private', false);
+  tokens.setSessionMarker('private-marker', false);
+  localStorage.setItem('refreshToken', 'other');
+  localStorage.setItem('authSessionMarker', 'other-marker');
+  tokens.setRefresh('rotated');
+  assert.equal(tokens.getRefresh(), 'rotated');
+  assert.equal(tokens.isRemembered(), false);
+  tokens.clear();
+  tokens.clear();
+  assert.equal(tokens.hasSession(), false);
+  assert.equal(tokens.getSessionMarker(), null);
+  assert.equal(localStorage.getItem('refreshToken'), 'other');
+  assert.equal(localStorage.getItem('authSessionMarker'), 'other-marker');
+  tokens.setRefresh('new', true);
+  assert.equal(tokens.getRefresh(), 'new');
+});
