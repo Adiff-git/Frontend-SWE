@@ -70,10 +70,16 @@ export default function useAuthForm(signup, destination = '/') {
       }
 
       if (!authenticated) {
+        const currentGeneration = flowGeneration.current;
         auth.setCompletingAuth(true);
         const result = await auth.login(values.email.trim(), values.password, {
           remember: values.remember,
+          isCurrent: () => flowGeneration.current === currentGeneration,
         });
+        if (flowGeneration.current !== currentGeneration) {
+          auth.setCompletingAuth(false);
+          return;
+        }
         setAuthenticated(true);
         if (result.profileError) {
           if (result.profileError.status === 403 && isLiveAdminEnabled()) {
@@ -91,10 +97,13 @@ export default function useAuthForm(signup, destination = '/') {
           return;
         }
       } else if (action === 'profile') {
+        const currentGeneration = flowGeneration.current;
         setCompletionError(null);
         try {
           await auth.refreshProfile();
+          if (flowGeneration.current !== currentGeneration) return;
         } catch {
+          if (flowGeneration.current !== currentGeneration) return;
           setCompletionError(
             'Đã đăng nhập nhưng chưa tải được hồ sơ. Bạn có thể thử tải lại ở trang tiếp theo.',
           );
@@ -106,6 +115,7 @@ export default function useAuthForm(signup, destination = '/') {
     },
     onError: (failure, action) => {
       auth.setCompletingAuth(false);
+      if (failure.code === 'SESSION_CHANGED' && action === 'submit') return;
       setErrors(
         Object.fromEntries(
           Object.entries(failure.fieldErrors || {}).map(([key, message]) => [
