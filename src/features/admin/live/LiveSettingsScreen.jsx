@@ -36,6 +36,12 @@ const SETTINGS_MERGE_FIELDS = [
   { key: 'storeName', label: 'Tên cửa hàng' },
   { key: 'storeHotline', label: 'Hotline liên hệ' },
   { key: 'storeEmail', label: 'Email liên hệ' },
+  { key: 'shippingFee', label: 'Phí vận chuyển' },
+  {
+    key: 'paymentMethods',
+    label: 'Phương thức thanh toán',
+    equals: (a, b) => canonicalJson(a) === canonicalJson(b),
+  },
   {
     key: 'branches',
     label: 'Danh sách chi nhánh',
@@ -60,6 +66,19 @@ function toDraft(settings) {
       hotline: settings?.store?.hotline || '',
       email: settings?.store?.email || '',
     },
+    shippingFeeInput:
+      settings?.shippingFee !== undefined && settings?.shippingFee !== null
+        ? String(settings.shippingFee)
+        : '',
+    hasShippingFee: settings?.shippingFee !== undefined && settings?.shippingFee !== null,
+    paymentMethods: Array.isArray(settings?.paymentMethods)
+      ? settings.paymentMethods.map((pm) => ({
+          code: pm.code || '',
+          name: pm.name || pm.code || '',
+          enabled: Boolean(pm.enabled),
+          integrationAvailable: pm.integrationAvailable !== false,
+        }))
+      : null,
     branches: (settings?.branches || []).map((b) => ({
       key: crypto.randomUUID(),
       name: b.name || '',
@@ -92,7 +111,7 @@ function toDraft(settings) {
 }
 
 function buildPreparedPayload(draft, expectedVersion) {
-  return {
+  const payload = {
     expectedVersion,
     store: {
       name: draft.store.name,
@@ -119,6 +138,16 @@ function buildPreparedPayload(draft, expectedVersion) {
     })),
     featuredProductIds: [...draft.featuredProductIds],
   };
+  if (draft.hasShippingFee || draft.shippingFeeInput.trim() !== '') {
+    payload.shippingFee = draft.shippingFeeInput.trim();
+  }
+  if (Array.isArray(draft.paymentMethods)) {
+    payload.paymentMethods = draft.paymentMethods.map((pm) => ({
+      code: pm.code,
+      enabled: Boolean(pm.enabled),
+    }));
+  }
+  return payload;
 }
 
 function settingsMergeSnapshot(prepared) {
@@ -126,6 +155,16 @@ function settingsMergeSnapshot(prepared) {
     storeName: String(prepared?.store?.name ?? ''),
     storeHotline: String(prepared?.store?.hotline ?? ''),
     storeEmail: String(prepared?.store?.email ?? ''),
+    shippingFee:
+      prepared?.shippingFee !== undefined && prepared?.shippingFee !== null
+        ? String(prepared.shippingFee).trim()
+        : null,
+    paymentMethods: Array.isArray(prepared?.paymentMethods)
+      ? prepared.paymentMethods.map((pm) => ({
+          code: String(pm.code ?? '').trim().toUpperCase(),
+          enabled: Boolean(pm.enabled),
+        }))
+      : null,
     branches: (prepared?.branches || []).map((b) => ({
       name: String(b.name ?? ''),
       address: String(b.address ?? ''),
@@ -147,6 +186,11 @@ function settingsMergeSnapshot(prepared) {
 }
 
 function formatSettingsConflictValue(key, val) {
+  if (key === 'shippingFee') return val != null && val !== '' ? money(val) : '(Mặc định)';
+  if (key === 'paymentMethods') {
+    if (!Array.isArray(val)) return '(Không có)';
+    return val.map((pm) => `${pm.code}: ${pm.enabled ? 'Bật' : 'Tắt'}`).join(', ');
+  }
   if (key === 'branches') return `${(val || []).length} chi nhánh`;
   if (key === 'banners') return `${(val || []).length} banner`;
   if (key === 'featuredProductIds') return `${(val || []).length} sản phẩm`;
@@ -238,6 +282,10 @@ function StoreRevisionsTab({ active }) {
                     <strong>{storeName}</strong>
                     <small className="admin-block-muted">
                       {branchCount} chi nhánh · {bannerCount} banner · {featuredCount} sản phẩm nổi bật
+                      {snap.shippingFee != null ? ` · Phí ship ${money(snap.shippingFee)}` : ''}
+                      {Array.isArray(snap.paymentMethods)
+                        ? ` · TT: ${snap.paymentMethods.filter((pm) => pm.enabled).map((pm) => pm.code).join(', ') || '—'}`
+                        : ''}
                     </small>
                   </td>
                 </tr>
@@ -277,7 +325,7 @@ function StoreSettingsEditor({
   const [savedSettings, setSavedSettings] = useState(initialSettings);
   const [draft, setDraft] = useState(() => toDraft(initialSettings));
   const [baselineComparable, setBaselineComparable] = useState(() =>
-    JSON.stringify(buildPreparedPayload(toDraft(initialSettings), initialSettings.version)),
+    canonicalJson(settingsMergeSnapshot(buildPreparedPayload(toDraft(initialSettings), initialSettings.version))),
   );
   const [serverCandidate, setServerCandidate] = useState(null);
   const [conflictChoices, setConflictChoices] = useState({});
@@ -349,7 +397,9 @@ function StoreSettingsEditor({
     const nextDraft = toDraft(nextSettings);
     setSavedSettings(nextSettings);
     setDraft(nextDraft);
-    setBaselineComparable(JSON.stringify(buildPreparedPayload(nextDraft, nextSettings.version)));
+    setBaselineComparable(
+      canonicalJson(settingsMergeSnapshot(buildPreparedPayload(nextDraft, nextSettings.version))),
+    );
     setServerCandidate(null);
     setConflictChoices({});
     setValidationErrors([]);
@@ -370,7 +420,9 @@ function StoreSettingsEditor({
   const isSaving = saveMutation.isPending;
   const isUploading = Boolean(uploadingKey);
   const isLocked = isSaving || reloading;
-  const currentComparable = JSON.stringify(buildPreparedPayload(draft, savedSettings.version));
+  const currentComparable = canonicalJson(
+    settingsMergeSnapshot(buildPreparedPayload(draft, savedSettings.version)),
+  );
   const isDirty = currentComparable !== baselineComparable;
 
   const baseMergeSnap = serverCandidate
@@ -399,8 +451,8 @@ function StoreSettingsEditor({
     const latest = res.settings;
     saveMutation.reset();
 
-    const liveComparable = JSON.stringify(
-      buildPreparedPayload(draftRef.current, savedSettingsRef.current.version),
+    const liveComparable = canonicalJson(
+      settingsMergeSnapshot(buildPreparedPayload(draftRef.current, savedSettingsRef.current.version)),
     );
     const isDirtyNow = liveComparable !== baselineRef.current || editEpochRef.current !== epochBefore;
     if (!isDirtyNow) {
@@ -428,12 +480,27 @@ function StoreSettingsEditor({
       boundChoices.choices,
     );
 
+    const branchesField = SETTINGS_MERGE_FIELDS.find((f) => f.key === 'branches');
+    const bannersField = SETTINGS_MERGE_FIELDS.find((f) => f.key === 'banners');
+    const paymentField = SETTINGS_MERGE_FIELDS.find((f) => f.key === 'paymentMethods');
+
     const branchesFromLocal =
-      SETTINGS_MERGE_FIELDS[3].equals(merged.branches, localMergeSnap.branches) &&
-      !SETTINGS_MERGE_FIELDS[3].equals(localMergeSnap.branches, serverMergeSnap.branches);
+      branchesField.equals(merged.branches, localMergeSnap.branches) &&
+      !branchesField.equals(localMergeSnap.branches, serverMergeSnap.branches);
     const bannersFromLocal =
-      SETTINGS_MERGE_FIELDS[4].equals(merged.banners, localMergeSnap.banners) &&
-      !SETTINGS_MERGE_FIELDS[4].equals(localMergeSnap.banners, serverMergeSnap.banners);
+      bannersField.equals(merged.banners, localMergeSnap.banners) &&
+      !bannersField.equals(localMergeSnap.banners, serverMergeSnap.banners);
+    const paymentsFromLocal =
+      paymentField.equals(merged.paymentMethods, localMergeSnap.paymentMethods) &&
+      !paymentField.equals(localMergeSnap.paymentMethods, serverMergeSnap.paymentMethods);
+
+    const nextPaymentMethods = Array.isArray(candidateDraft.paymentMethods)
+      ? candidateDraft.paymentMethods.map((pm) => {
+          if (!paymentsFromLocal || !Array.isArray(draft.paymentMethods)) return pm;
+          const localMatch = draft.paymentMethods.find((l) => l.code === pm.code);
+          return localMatch ? { ...pm, enabled: localMatch.enabled } : pm;
+        })
+      : draft.paymentMethods;
 
     const nextDraft = {
       store: {
@@ -441,6 +508,9 @@ function StoreSettingsEditor({
         hotline: merged.storeHotline,
         email: merged.storeEmail,
       },
+      shippingFeeInput: merged.shippingFee ?? '',
+      hasShippingFee: merged.shippingFee !== null && merged.shippingFee !== undefined,
+      paymentMethods: nextPaymentMethods,
       branches: branchesFromLocal ? draft.branches : candidateDraft.branches,
       banners: bannersFromLocal ? draft.banners : candidateDraft.banners,
       featuredProductIds: [...merged.featuredProductIds],
@@ -450,7 +520,7 @@ function StoreSettingsEditor({
     setSavedSettings(serverCandidate);
     setDraft(nextDraft);
     setBaselineComparable(
-      JSON.stringify(buildPreparedPayload(candidateDraft, serverCandidate.version)),
+      canonicalJson(settingsMergeSnapshot(buildPreparedPayload(candidateDraft, serverCandidate.version))),
     );
     setServerCandidate(null);
     setConflictChoices({});
@@ -470,6 +540,25 @@ function StoreSettingsEditor({
     if (isLocked) return;
     editEpochRef.current += 1;
     setDraft((prev) => ({ ...prev, store: { ...prev.store, [key]: value } }));
+    setValidationErrors([]);
+  };
+
+  const updateShippingFee = (value) => {
+    if (isLocked) return;
+    editEpochRef.current += 1;
+    setDraft((prev) => ({ ...prev, shippingFeeInput: value, hasShippingFee: true }));
+    setValidationErrors([]);
+  };
+
+  const togglePaymentMethod = (code, enabled) => {
+    if (isLocked) return;
+    editEpochRef.current += 1;
+    setDraft((prev) => ({
+      ...prev,
+      paymentMethods: Array.isArray(prev.paymentMethods)
+        ? prev.paymentMethods.map((pm) => (pm.code === code ? { ...pm, enabled } : pm))
+        : prev.paymentMethods,
+    }));
     setValidationErrors([]);
   };
 
@@ -848,6 +937,48 @@ function StoreSettingsEditor({
               </Panel>
 
               <Panel
+                title="Vận chuyển & Thanh toán"
+                description="Cấu hình phí giao hàng cố định (áp dụng cho đơn hàng mới) và bật/tắt phương thức thanh toán trên storefront."
+              >
+                <div className="admin-field-grid">
+                  <FormField
+                    label="Phí vận chuyển cố định (VND) *"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Vd: 30000"
+                    hint="Số nguyên từ 0 đến 10.000.000 VND. Không thay đổi phí của các đơn hàng đã đặt."
+                    value={draft.shippingFeeInput}
+                    disabled={isLocked}
+                    onChange={(e) => updateShippingFee(e.target.value)}
+                  />
+                </div>
+
+                {Array.isArray(draft.paymentMethods) && draft.paymentMethods.length > 0 && (
+                  <div className="admin-form" style={{ marginTop: 12, gap: 12 }}>
+                    <strong style={{ fontSize: 13 }}>Phương thức thanh toán (tối thiểu 1 phương thức đang bật)</strong>
+                    <div className="admin-check-list">
+                      {draft.paymentMethods.map((pm) => (
+                        <label key={pm.code}>
+                          <input
+                            type="checkbox"
+                            checked={pm.enabled}
+                            disabled={isLocked}
+                            onChange={(e) => togglePaymentMethod(pm.code, e.target.checked)}
+                          />
+                          <span>
+                            <strong>{pm.name}</strong> ({pm.code})
+                          </span>
+                          <Badge tone={pm.integrationAvailable ? 'success' : 'warning'}>
+                            {pm.integrationAvailable ? 'Sẵn sàng tích hợp' : 'Chưa cấu hình cổng'}
+                          </Badge>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </Panel>
+
+              <Panel
                 title="Chi nhánh cửa hàng"
                 description={`Tối đa ${MAX_BRANCHES} chi nhánh.`}
                 actions={
@@ -1121,7 +1252,9 @@ function StoreSettingsEditor({
                               {info?.name || productId}
                             </Link>
                             <small className="admin-block-muted">
-                              {info?.sellingPrice?.amount != null ? `${money(info.sellingPrice.amount)} · ` : ''}
+                              {(info?.displayPrice?.amount ?? info?.sellingPrice?.amount) != null
+                                ? `${money(info?.displayPrice?.amount ?? info?.sellingPrice?.amount)} · `
+                                : ''}
                               {productId}
                             </small>
                           </td>

@@ -40,8 +40,42 @@ function parseExpectedVersion(raw) {
 
 export const getAdminStoreSettings = (options) => api.get(BASE, undefined, options);
 
+const MAX_SHIPPING_FEE_VND = 10_000_000n;
+
+function parseShippingFee(raw) {
+  if (raw === undefined) return undefined;
+  if (typeof raw === 'number') {
+    if (!Number.isSafeInteger(raw) || raw < 0 || BigInt(raw) > MAX_SHIPPING_FEE_VND) {
+      throw new Error('Phí vận chuyển phải là số nguyên từ 0 đến 10.000.000 VND.');
+    }
+    return raw;
+  }
+  if (typeof raw === 'bigint') {
+    if (raw < 0n || raw > MAX_SHIPPING_FEE_VND) {
+      throw new Error('Phí vận chuyển phải là số nguyên từ 0 đến 10.000.000 VND.');
+    }
+    return Number(raw);
+  }
+  const clean = String(raw ?? '').trim();
+  if (!/^(?:0|[1-9][0-9]{0,7})$/.test(clean)) {
+    throw new Error('Phí vận chuyển phải là số nguyên từ 0 đến 10.000.000 VND.');
+  }
+  const big = BigInt(clean);
+  if (big > MAX_SHIPPING_FEE_VND) {
+    throw new Error('Phí vận chuyển phải là số nguyên từ 0 đến 10.000.000 VND.');
+  }
+  return Number(clean);
+}
+
 export const replaceAdminStoreSettings = (input, options) => {
   try {
+    const shippingFee = parseShippingFee(input.shippingFee);
+    const paymentMethods = Array.isArray(input.paymentMethods)
+      ? input.paymentMethods.map((pm) => ({
+          code: String(pm?.code ?? '').trim().toUpperCase(),
+          enabled: Boolean(pm?.enabled),
+        }))
+      : undefined;
     const payload = {
       expectedVersion: parseExpectedVersion(input.expectedVersion),
       store: {
@@ -66,6 +100,8 @@ export const replaceAdminStoreSettings = (input, options) => {
         endsAt: banner.endsAt || null,
       })),
       featuredProductIds: (input.featuredProductIds || []).map((id) => String(id).trim()),
+      ...(shippingFee !== undefined ? { shippingFee } : {}),
+      ...(paymentMethods !== undefined ? { paymentMethods } : {}),
     };
     return api.put(BASE, payload, options);
   } catch (err) {
