@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Button from '../../../components/Button';
@@ -10,6 +10,11 @@ import {
   reactivateAdminCustomer,
   suspendAdminCustomer,
 } from '../../../api/adminCustomers';
+import {
+  cashOutAdminCustomerPoints,
+  createCashOutIdempotencyKey,
+  getAdminCustomerPoints,
+} from '../../../api/adminPoints';
 import useAuth from '../../../hooks/useAuth';
 import {
   ACCOUNT_STATUS_LABELS,
@@ -19,11 +24,25 @@ import {
   formatDateTime,
   hasIsoControlChar,
   isValidPositiveLongId,
+  money,
+  POINT_ENTRY_TYPE_LABELS,
+  POINT_ENTRY_TYPE_TONES,
 } from '../adminErrors';
 import { AdminTable, Alert, Badge, Empty, PageHeading, Pagination, Panel } from '../shared';
 import { useListState, useUrlSyncedInput } from '../useListState';
 import { AdminErrorAlert } from './LiveShared';
 import { useLiveAdmin } from './liveAdminContext';
+import {
+  abandonPendingCashOutCommand,
+  clearPendingCashOutCommandsForOtherGenerations,
+  clearPendingCashOutDefiniteError,
+  clearPendingCashOutSuccess,
+  executePendingCashOutCommand,
+  getPendingCashOutCommand,
+  getPendingCashOutDefiniteError,
+  getPendingCashOutSuccess,
+  subscribePendingCashOutCommand,
+} from './pendingCashOutCommands';
 
 const SEARCH_FIELDS = [
   ['displayName', 'Tên hiển thị', 100],
@@ -35,6 +54,379 @@ const SEARCH_FIELDS = [
 
 const FIELD_MAX_LENGTH = Object.fromEntries(SEARCH_FIELDS.map(([key, , max]) => [key, max]));
 const VALID_ACCOUNT_STATUSES = new Set(['ACTIVE', 'INACTIVE', 'SUSPENDED', 'BANNED']);
+
+function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
+  const { generation } = useAuth();
+  const { notify } = useLiveAdmin();
+  const userId = String(customer.id);
+
+  const pendingCommand = useSyncExternalStore(
+    subscribePendingCashOutCommand,
+    () => getPendingCashOutCommand(generation, userId),
+  );
+  const settledError = useSyncExternalStore(
+    subscribePendingCashOutCommand,
+    () => getPendingCashOutDefiniteError(generation, userId),
+  );
+  const settledSuccess = useSyncExternalStore(
+    subscribePendingCashOutCommand,
+    () => getPendingCashOutSuccess(generation, userId),
+  );
+
+  const [amountInput, setAmountInput] = useState(() => pendingCommand?.amountVnd || '');
+  const [note, setNote] = useState(() => pendingCommand?.note || '');
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    clearPendingCashOutCommandsForOtherGenerations(generation);
+  }, [generation]);
+
+  useEffect(() => {
+    if (!settledSuccess) return;
+    const claimed = clearPendingCashOutSuccess(generation, userId, settledSuccess.idempotencyKey);
+    if (!claimed) return;
+    notify(`Đã ghi nhận rút tiền mặt ${money(Math.abs(Number(settledSuccess.result?.amountVnd || 0)))}.`);
+    onCompleted?.();
+    onClose();
+  }, [generation, notify, onClose, onCompleted, settledSuccess, userId]);
+
+  const cashOutMutation = useMutation({
+    mutationFn: (command) =>
+      executePendingCashOutCommand({
+        generation,
+        userId,
+        command,
+        executor: (snap) =>
+          cashOutAdminCustomerPoints(userId, {
+            amountVnd: snap.amountVnd,
+            note: snap.note,
+            idempotencyKey: snap.idempotencyKey,
+          }),
+      }),
+    onSuccess: (result, command) => {
+      const claimed = clearPendingCashOutSuccess(generation, userId, command.idempotencyKey);
+      if (!claimed) return;
+      notify(`Đã ghi nhận rút tiền mặt ${money(Math.abs(Number(result?.amountVnd || 0)))}.`);
+      onCompleted?.();
+      onClose();
+    },
+  });
+
+  const isInFlight = pendingCommand?.status === 'pending' || cashOutMutation.isPending;
+  const isUncertain = pendingCommand?.status === 'uncertain';
+  const displayedAmount =
+    (isInFlight || isUncertain) && pendingCommand ? pendingCommand.amountVnd : amountInput;
+  const displayedNote =
+    (isInFlight || isUncertain) && pendingCommand ? pendingCommand.note : note;
+  const activeError = isUncertain
+    ? pendingCommand.error
+    : settledError?.error || cashOutMutation.error;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (isInFlight) return;
+    if (isUncertain) {
+      cashOutMutation.mutate({
+        idempotencyKey: pendingCommand.idempotencyKey,
+        amountVnd: pendingCommand.amountVnd,
+        note: pendingCommand.note,
+      });
+      return;
+    }
+
+    const cleanAmount = amountInput.trim();
+    if (!isValidPositiveLongId(cleanAmount)) {
+      setFormError('Số tiền rút phải là số nguyên dương hợp lệ (VND).');
+      return;
+    }
+    if (balanceVnd != null && BigInt(cleanAmount) > BigInt(String(balanceVnd))) {
+      setFormError(`Số tiền rút (${money(cleanAmount)}) vượt quá số dư hiện tại (${money(balanceVnd)}).`);
+      return;
+    }
+    const cleanNote = note.trim();
+    if (!cleanNote || [...cleanNote].length > 500 || cleanNote.includes('\u0000')) {
+      setFormError('Ghi chú rút tiền là bắt buộc (1–500 ký tự, không chứa ký tự NUL).');
+      return;
+    }
+    clearPendingCashOutDefiniteError(generation, userId);
+    setFormError('');
+    cashOutMutation.mutate({
+      idempotencyKey: createCashOutIdempotencyKey(),
+      amountVnd: cleanAmount,
+      note: cleanNote,
+    });
+  };
+
+  const handleAbandonUncertain = () => {
+    if (!isUncertain) return;
+    abandonPendingCashOutCommand(generation, userId, pendingCommand.idempotencyKey);
+    cashOutMutation.reset();
+    setFormError('');
+  };
+
+  return (
+    <Dialog
+      open
+      title="Ghi nhận rút tiền mặt từ ví điểm"
+      onClose={() => {
+        if (!isInFlight) onClose();
+      }}
+      dismissible={!isInFlight}
+    >
+      <form className="admin-form" onSubmit={handleSubmit} noValidate>
+        <p>
+          Khách hàng: <strong>{customer.displayName || customer.username}</strong> (@{customer.username}) · Số dư hiện tại:{' '}
+          <strong>{money(balanceVnd ?? 0)}</strong>
+        </p>
+
+        {isUncertain && (
+          <Alert>
+            <strong>Chưa rõ máy chủ đã ghi nhận giao dịch rút tiền trước đó hay chưa.</strong>
+            <p style={{ margin: '6px 0 0' }}>
+              Các ô nhập đã được khóa với mã khóa lặp lại (<code>{pendingCommand.idempotencyKey}</code>) để tránh trừ điểm 2 lần. Hãy bấm &ldquo;Thử lại cùng Idempotency-Key&rdquo; hoặc kiểm tra sổ cái điểm trước khi bắt đầu giao dịch mới.
+            </p>
+          </Alert>
+        )}
+
+        <FormField
+          label="Số tiền rút (VND) *"
+          type="text"
+          inputMode="numeric"
+          placeholder="Vd: 100000"
+          value={displayedAmount}
+          disabled={isInFlight || isUncertain}
+          onChange={(e) => {
+            setAmountInput(e.target.value);
+            setFormError('');
+            clearPendingCashOutDefiniteError(generation, userId);
+            if (cashOutMutation.error) cashOutMutation.reset();
+          }}
+          required
+        />
+
+        <FormField
+          as="textarea"
+          label="Ghi chú biên nhận tại cửa hàng *"
+          placeholder="Vd: Đã trao tiền mặt tại chi nhánh Quận 1, phiếu chi #PC-2026-01"
+          maxLength={500}
+          rows={3}
+          value={displayedNote}
+          disabled={isInFlight || isUncertain}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setFormError('');
+            clearPendingCashOutDefiniteError(generation, userId);
+            if (cashOutMutation.error) cashOutMutation.reset();
+          }}
+          required
+        />
+
+        {formError && <Alert>{formError}</Alert>}
+        {activeError && <AdminErrorAlert error={activeError} />}
+
+        <div className="admin-dialog-actions">
+          {isUncertain && (
+            <Button
+              type="button"
+              size="compact"
+              emphasis="outline"
+              disabled={isInFlight}
+              onClick={handleAbandonUncertain}
+            >
+              Bắt đầu thao tác mới
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="compact"
+            emphasis="outline"
+            disabled={isInFlight}
+            onClick={onClose}
+          >
+            Đóng
+          </Button>
+          <Button type="submit" size="compact" loading={isInFlight}>
+            {isUncertain ? 'Thử lại cùng Idempotency-Key' : 'Xác nhận rút tiền mặt'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function CustomerPointsPanel({ customer }) {
+  const { generation } = useAuth();
+  const queryClient = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+  const [cashOutOpen, setCashOutOpen] = useState(false);
+
+  const pendingCommand = useSyncExternalStore(
+    subscribePendingCashOutCommand,
+    () => getPendingCashOutCommand(generation, String(customer.id)),
+  );
+
+  const pointsQuery = useQuery({
+    queryKey: ['admin', 'customers', 'points', String(customer.id), generation, page, size],
+    queryFn: ({ signal }) =>
+      getAdminCustomerPoints(customer.id, { page: page - 1, size }, { signal }),
+    retry: false,
+  });
+
+  const data = pointsQuery.data;
+  const balanceVnd = data?.balanceVnd ?? 0;
+  const ledger = data?.ledger;
+  const items = ledger?.items || [];
+  const totalElements = ledger?.totalElements ?? 0;
+  const canCashOut =
+    !pointsQuery.isPending &&
+    !pointsQuery.error &&
+    (BigInt(String(balanceVnd ?? 0)) > 0n || Boolean(pendingCommand));
+
+  return (
+    <Panel
+      title="Ví điểm & Rút tiền mặt"
+      description="Số dư điểm thưởng / hoàn tiền của khách hàng và lịch sử sổ cái (mới nhất trước)."
+      actions={
+        <div className="admin-actions">
+          <Button
+            size="compact"
+            emphasis="outline"
+            onClick={() => pointsQuery.refetch()}
+            disabled={pointsQuery.isFetching}
+          >
+            {pointsQuery.isFetching ? 'Đang tải…' : 'Làm mới ví'}
+          </Button>
+          <Button
+            size="compact"
+            disabled={!canCashOut}
+            title={
+              !canCashOut
+                ? 'Khách hàng chưa có số dư điểm để rút tiền mặt.'
+                : undefined
+            }
+            onClick={() => setCashOutOpen(true)}
+          >
+            {pendingCommand?.status === 'uncertain' ? 'Tiếp tục rút tiền (chưa rõ kết quả)' : 'Rút tiền mặt'}
+          </Button>
+        </div>
+      }
+    >
+      {pointsQuery.error && (
+        <AdminErrorAlert
+          error={pointsQuery.error}
+          onReload={() => pointsQuery.refetch()}
+          onRetry={() => pointsQuery.refetch()}
+        />
+      )}
+
+      {!pointsQuery.error && (
+        pointsQuery.isPending ? (
+          <div className="admin-loading" role="status">Đang tải thông tin ví điểm…</div>
+        ) : (
+          <>
+            <div className="admin-metrics admin-metrics--three" style={{ marginBottom: 16 }}>
+              <div>
+                <span>Số dư ví điểm hiện tại</span>
+                <strong>{money(balanceVnd)}</strong>
+                <small>1 điểm = 1 VND</small>
+              </div>
+              <div>
+                <span>Tổng giao dịch sổ cái</span>
+                <strong>{totalElements}</strong>
+                <small>Không cho phép điều chỉnh cộng thủ công</small>
+              </div>
+              <div>
+                <span>Trạng thái rút tiền</span>
+                <strong>{BigInt(String(balanceVnd ?? 0)) > 0n ? 'Có thể rút' : 'Số dư 0₫'}</strong>
+                <small>Yêu cầu Idempotency-Key &amp; ghi chú</small>
+              </div>
+            </div>
+
+            {items.length === 0 ? (
+              <Empty
+                title="Chưa có giao dịch ví điểm"
+                description="Các giao dịch hoàn tiền hủy đơn, dùng điểm mua hàng hoặc rút tiền mặt sẽ xuất hiện tại đây."
+              />
+            ) : (
+              <AdminTable
+                label="Sổ cái điểm khách hàng"
+                columns={[
+                  { label: 'Loại giao dịch' },
+                  { label: 'Biến động' },
+                  { label: 'Số dư sau GD' },
+                  { label: 'Liên kết / Ghi chú' },
+                  { label: 'Thời gian' },
+                ]}
+              >
+                {items.map((entry) => {
+                  const rawAmt = String(entry.amountVnd ?? '0');
+                  const isPositive = !rawAmt.startsWith('-') && rawAmt !== '0';
+                  return (
+                    <tr key={entry.id}>
+                      <td>
+                        <Badge tone={POINT_ENTRY_TYPE_TONES[entry.type] || 'neutral'}>
+                          {POINT_ENTRY_TYPE_LABELS[entry.type] || entry.type}
+                        </Badge>
+                      </td>
+                      <td>
+                        <strong>
+                          {isPositive ? `+${money(entry.amountVnd)}` : money(entry.amountVnd)}
+                        </strong>
+                      </td>
+                      <td>{money(entry.balanceAfterVnd)}</td>
+                      <td>
+                        {entry.orderId != null && (
+                          <Link className="admin-text-link" to={`/admin/orders/${entry.orderId}`}>
+                            Đơn hàng #{entry.orderId}
+                          </Link>
+                        )}
+                        {entry.paymentId != null && (
+                          <small className="admin-block-muted">Phiên TT #{entry.paymentId}</small>
+                        )}
+                        {entry.note && <small className="admin-block-muted">{entry.note}</small>}
+                        {entry.adminId != null && (
+                          <small className="admin-block-muted">Admin #{entry.adminId}</small>
+                        )}
+                      </td>
+                      <td>{formatDateTime(entry.createdAt)}</td>
+                    </tr>
+                  );
+                })}
+              </AdminTable>
+            )}
+
+            {(totalElements > 0 || page > 1) && (
+              <Pagination
+                count={totalElements}
+                page={page}
+                size={size}
+                onPage={setPage}
+                onSize={(nextSize) => {
+                  setSize(nextSize);
+                  setPage(1);
+                }}
+              />
+            )}
+          </>
+        )
+      )}
+
+      {cashOutOpen && (
+        <CustomerCashOutDialog
+          customer={customer}
+          balanceVnd={balanceVnd}
+          onClose={() => setCashOutOpen(false)}
+          onCompleted={() => {
+            setPage(1);
+            queryClient.invalidateQueries({ queryKey: ['admin', 'customers', 'points', String(customer.id)] });
+            queryClient.invalidateQueries({ queryKey: ['admin', 'sales'] });
+          }}
+        />
+      )}
+    </Panel>
+  );
+}
 
 function LiveCustomerDetail({ customerId }) {
   const { generation } = useAuth();
@@ -251,6 +643,8 @@ function LiveCustomerDetail({ customerId }) {
         </Panel>
       </div>
 
+      <CustomerPointsPanel customer={customer} />
+
       <Dialog
         open={Boolean(dialogMode)}
         title={dialogMode === 'SUSPENDED' ? 'Tạm khóa tài khoản khách hàng?' : 'Kích hoạt lại tài khoản?'}
@@ -259,7 +653,7 @@ function LiveCustomerDetail({ customerId }) {
       >
         <form className="admin-form" onSubmit={handleSubmit} noValidate>
           <p>
-            Khách hàng: <strong>{customer.displayName}</strong> (@{customer.username})
+            Khách hàng: <strong>{customer.displayName || customer.username}</strong> (@{customer.username})
           </p>
 
           {dialogMode === 'SUSPENDED' ? (
@@ -272,6 +666,7 @@ function LiveCustomerDetail({ customerId }) {
                 onChange={(e) => {
                   setReason(e.target.value);
                   setFormError('');
+                  if (suspendMutation.error) suspendMutation.reset();
                 }}
                 required
               />
@@ -284,6 +679,7 @@ function LiveCustomerDetail({ customerId }) {
                 onChange={(e) => {
                   setInternalNote(e.target.value);
                   setFormError('');
+                  if (suspendMutation.error) suspendMutation.reset();
                 }}
                 rows={3}
                 required
@@ -298,6 +694,7 @@ function LiveCustomerDetail({ customerId }) {
                   onChange={(e) => {
                     setIdentityVerified(e.target.checked);
                     setFormError('');
+                    if (reactivateMutation.error) reactivateMutation.reset();
                   }}
                 />
                 <span>Tôi xác nhận đã xác minh danh tính khách hàng</span>
@@ -311,6 +708,7 @@ function LiveCustomerDetail({ customerId }) {
                 onChange={(e) => {
                   setCaseRef(e.target.value);
                   setFormError('');
+                  if (reactivateMutation.error) reactivateMutation.reset();
                 }}
                 required
               />
@@ -318,7 +716,17 @@ function LiveCustomerDetail({ customerId }) {
           )}
 
           {formError && <Alert>{formError}</Alert>}
-          {activeError && <AdminErrorAlert error={activeError} />}
+          {activeError && (
+            <AdminErrorAlert
+              error={activeError}
+              onRetry={() => {
+                suspendMutation.reset();
+                reactivateMutation.reset();
+                detailQuery.refetch();
+              }}
+              retryLabel="Tải lại hồ sơ"
+            />
+          )}
 
           <div className="admin-dialog-actions">
             <Button
@@ -349,7 +757,7 @@ export default function LiveCustomersScreen() {
   const { customerId } = useParams();
   const { generation } = useAuth();
   const location = useLocation();
-  const { params, update, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
+  const { params, update, updateMany, size, requestedPage, invalidPage, invalidOffset, clear } = useListState({
     maxOffset: 2_147_483_647,
   });
 
@@ -379,10 +787,14 @@ export default function LiveCustomersScreen() {
   const invalidSearchLength = Boolean(
     q && (field !== 'id' && ([...q].length > maxLen || q.includes('\u0000'))),
   );
-  const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
-  const fromIso = !invalidDateRange ? dateInputToUtcStart(fromDate) : null;
-  const toIso = !invalidDateRange ? dateInputToUtcEndExclusive(toDate) : null;
-  const invalidDateInput = Boolean((fromDate && !fromIso) || (toDate && !toIso));
+  const rawFromIso = dateInputToUtcStart(fromDate);
+  const rawToIso = dateInputToUtcEndExclusive(toDate);
+  const invalidDateInput = Boolean((fromDate && !rawFromIso) || (toDate && !rawToIso));
+  const invalidDateRange = Boolean(
+    !invalidDateInput && rawFromIso && rawToIso && rawFromIso >= rawToIso,
+  );
+  const fromIso = !invalidDateInput && !invalidDateRange ? rawFromIso : null;
+  const toIso = !invalidDateInput && !invalidDateRange ? rawToIso : null;
   const hasPageError = invalidPage || invalidOffset;
   const hasValidationError =
     invalidId || invalidSearchLength || invalidDateRange || invalidDateInput || hasPageError;
@@ -440,15 +852,15 @@ export default function LiveCustomersScreen() {
       <Panel
         title="Danh sách khách hàng"
         description="Bộ lọc tìm kiếm khớp chính xác theo trường đã chọn (Tên hiển thị phân biệt chữ hoa/thường)."
-        actions={<Badge tone="brand">{totalElements} tài khoản</Badge>}
+        actions={!hasValidationError ? <Badge tone="brand">{totalElements} tài khoản</Badge> : null}
       >
         <div className="admin-toolbar">
           <select
             aria-label="Trường tìm kiếm"
             value={field}
             onChange={(e) => {
-              search.cancelPending();
-              update('field', e.target.value);
+              search.reset();
+              updateMany({ field: e.target.value, q: '' });
             }}
           >
             {SEARCH_FIELDS.map(([key, label]) => (
@@ -534,7 +946,7 @@ export default function LiveCustomersScreen() {
           </Alert>
         )}
 
-        {listQuery.error && (
+        {!hasValidationError && listQuery.error && (
           <AdminErrorAlert
             error={listQuery.error}
             onReload={() => listQuery.refetch()}
