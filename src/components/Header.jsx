@@ -3,12 +3,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
 import useLogoutConfirmation from '../features/customer/account/useLogoutConfirmation';
 import logo from '../assets/auth/logo.png';
-import grid from '../assets/auth/grid.svg';
 import search from '../assets/auth/search.svg';
 import bag from '../assets/auth/bag.svg';
 import userIcon from '../assets/auth/user.svg';
 import './Header.css';
 import HistoryMenu from '../features/customer/recently-viewed/HistoryMenu';
+import CategoryMenu from '../features/customer/category/CategoryMenu';
 
 export default function Header({ cartCount = 0 }) {
   const navigate = useNavigate();
@@ -74,16 +74,7 @@ export default function Header({ cartCount = 0 }) {
         <img src={logo} alt="Chạm Tech" />
       </Link>
 
-      <Link className="header__category" to="/products">
-        <img src={grid} alt="" width="18" height="18" />
-        <span>Danh mục</span>
-      </Link>
-
-      <nav className="header__nav" aria-label="Điều hướng chính">
-        <Link to="/">Trang chủ</Link>
-        <Link to="/products">Sản phẩm</Link>
-        <Link to="/profile/orders">Tra cứu đơn</Link>
-      </nav>
+      <CategoryMenu />
 
       <form className="header__search" role="search" onSubmit={submitSearch}>
         <button type="submit" aria-label="Tìm kiếm">
@@ -92,6 +83,10 @@ export default function Header({ cartCount = 0 }) {
         <input key={location.key} defaultValue={searchQuery} maxLength={256}
           name="q" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" type="search" />
       </form>
+
+      <Link className="header__category header__compare" to="/comparison">
+        So sánh
+      </Link>
 
       <HistoryMenu key={location.key} authenticated={status === 'authenticated'} />
       <Link
