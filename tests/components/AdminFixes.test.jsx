@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { useQueryClient } from '@tanstack/react-query';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '../mocks/renderWithProviders.jsx';
@@ -7,6 +8,7 @@ import { makeAuthValue } from '../mocks/authFixtures.js';
 import { LiveAdminContext } from '../../src/features/admin/live/liveAdminContext.js';
 import { resetAllPendingCashOutCommands } from '../../src/features/admin/live/pendingCashOutCommands.js';
 import LiveCustomersScreen from '../../src/features/admin/live/LiveCustomersScreen.jsx';
+import LiveSettingsScreen from '../../src/features/admin/live/LiveSettingsScreen.jsx';
 
 vi.mock('../../src/api/adminCustomers', () => ({
   listAdminCustomers: vi.fn(),
@@ -46,6 +48,7 @@ vi.mock('../../src/api/adminCatalog', () => ({
 
 import { getAdminCustomer } from '../../src/api/adminCustomers';
 import { getAdminCustomerPoints, cashOutAdminCustomerPoints } from '../../src/api/adminPoints';
+import { getAdminStoreSettings, replaceAdminStoreSettings } from '../../src/api/adminStoreSettings';
 
 describe('Admin Live review-fix regression tests', () => {
   beforeEach(() => {
@@ -119,4 +122,73 @@ describe('Admin Live review-fix regression tests', () => {
     });
   });
 
+  it('LiveSettingsScreen renders store settings and auto-syncs clean editor on background refetch', async () => {
+    const notify = vi.fn();
+    let client;
+    function ClientProbe() {
+      client = useQueryClient();
+      return null;
+    }
+    const baseSettings = {
+      version: 4,
+      updatedAt: '2026-12-16T08:00:00Z',
+      updatedBy: 501,
+      store: { name: 'Chạm Tech Cũ', hotline: '19001234', email: 'support@chamtech.vn' },
+      branches: [{ name: 'Q1', address: '123 Lê Lợi', phone: '0901234567', openingHours: '8-21h', active: true }],
+      banners: [],
+      featuredProductIds: [],
+      featuredProducts: [],
+      shippingFee: 30000,
+      paymentMethods: [
+        { code: 'COD', name: 'Thanh toán khi nhận hàng', enabled: true, integrationAvailable: true },
+        { code: 'VNPAY', name: 'VNPay', enabled: true, integrationAvailable: true },
+      ],
+    };
+    getAdminStoreSettings.mockResolvedValueOnce(baseSettings).mockResolvedValueOnce({
+      ...baseSettings,
+      version: 5,
+      store: { ...baseSettings.store, name: 'Chạm Tech Mới' },
+      shippingFee: 25000,
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <LiveAdminContext.Provider value={{ notify, notice: null }}>
+        <ClientProbe />
+        <LiveSettingsScreen />
+      </LiveAdminContext.Provider>,
+      {
+        initialEntries: ['/admin/settings'],
+        authValue: makeAuthValue({ generation: 8 }),
+      },
+    );
+
+    expect(await screen.findByDisplayValue('Chạm Tech Cũ')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('30000')).toBeInTheDocument();
+    expect(screen.getByText(/Đã đồng bộ phiên bản v4/i)).toBeInTheDocument();
+
+    // Trigger refetch simulating background server update v4 -> v5 while untouched (!isDirty)
+    await user.click(screen.getByRole('button', { name: /Tải lại từ máy chủ/i }));
+    expect(await screen.findByDisplayValue('Chạm Tech Mới')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('25000')).toBeInTheDocument();
+    expect(screen.getByText(/Đã đồng bộ phiên bản v5/i)).toBeInTheDocument();
+    await user.type(screen.getByDisplayValue('Chạm Tech Mới'), ' XYZ');
+    getAdminStoreSettings.mockResolvedValueOnce({ ...baseSettings, version: 6 });
+    await user.click(screen.getByRole('button', { name: /Tải lại từ máy chủ/i }));
+    expect(await screen.findByText(/Máy chủ hiện có phiên bản mới hơn v6/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Khôi phục bản đã lưu/i }));
+    expect(screen.getByText(/Đã đồng bộ phiên bản v6/i)).toBeInTheDocument();
+
+    const late = Promise.withResolvers();
+    const queryKey = ['admin', 'store-settings', 'current', 8];
+    getAdminStoreSettings.mockReturnValueOnce(late.promise);
+    void client.invalidateQueries({ queryKey });
+    await waitFor(() => expect(client.isFetching({ queryKey })).toBe(1));
+    replaceAdminStoreSettings.mockResolvedValueOnce({ ...baseSettings, version: 7 });
+    await user.click(screen.getByRole('button', { name: /Lưu cấu hình/i }));
+    expect(await screen.findByText(/Đã đồng bộ phiên bản v7/i)).toBeInTheDocument();
+    await act(async () => late.resolve({ ...baseSettings, version: 6 }));
+    expect(client.getQueryData(queryKey).version).toBe(7);
+    expect(screen.getByText(/Đã đồng bộ phiên bản v7/i)).toBeInTheDocument();
+  });
 });

@@ -323,6 +323,7 @@ function StoreSettingsEditor({
   const queryClient = useQueryClient();
 
   const [savedSettings, setSavedSettings] = useState(initialSettings);
+  const [lastPropVersion, setLastPropVersion] = useState(String(initialSettings.version));
   const [draft, setDraft] = useState(() => toDraft(initialSettings));
   const [baselineComparable, setBaselineComparable] = useState(() =>
     canonicalJson(settingsMergeSnapshot(buildPreparedPayload(toDraft(initialSettings), initialSettings.version))),
@@ -410,7 +411,9 @@ function StoreSettingsEditor({
   const saveMutation = useMutation({
     mutationFn: (payload) => replaceAdminStoreSettings(payload),
     onSuccess: (saved) => {
-      queryClient.setQueryData(['admin', 'store-settings', 'current', generation], saved);
+      const queryKey = ['admin', 'store-settings', 'current', generation];
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(queryKey, saved);
       queryClient.invalidateQueries({ queryKey: ['admin', 'store-settings', 'revisions'] });
       applyServerSettings(saved);
       notify(`Đã lưu cài đặt cửa hàng (v${saved.version}).`);
@@ -424,6 +427,35 @@ function StoreSettingsEditor({
     settingsMergeSnapshot(buildPreparedPayload(draft, savedSettings.version)),
   );
   const isDirty = currentComparable !== baselineComparable;
+
+  // Sync background React Query refetches when returning to /admin/settings.
+  const incomingPropVersion = String(initialSettings.version);
+  if (incomingPropVersion !== lastPropVersion && !isSaving && !isUploading && !reloading) {
+    setLastPropVersion(incomingPropVersion);
+    if (BigInt(incomingPropVersion) > BigInt(savedSettings.version)) {
+      if (!isDirty && !serverCandidate) {
+        const nextDraft = toDraft(initialSettings);
+        setSavedSettings(initialSettings);
+        setDraft(nextDraft);
+        setBaselineComparable(
+          canonicalJson(settingsMergeSnapshot(buildPreparedPayload(nextDraft, initialSettings.version))),
+        );
+        setConflictChoices({});
+        setValidationErrors([]);
+        setUploadErrors({});
+        setKnownProducts((prev) => {
+          const next = { ...prev };
+          (initialSettings?.featuredProducts || []).forEach((item) => {
+            if (item?.id) next[item.id] = item;
+          });
+          return next;
+        });
+      } else {
+        setServerCandidate(initialSettings);
+        setConflictChoices({});
+      }
+    }
+  }
 
   const baseMergeSnap = serverCandidate
     ? settingsMergeSnapshot(buildPreparedPayload(toDraft(savedSettings), savedSettings.version))
@@ -735,7 +767,7 @@ function StoreSettingsEditor({
   const handleResetToSaved = () => {
     if (isLocked || isUploading) return;
     editEpochRef.current += 1;
-    applyServerSettings(savedSettings);
+    applyServerSettings(serverCandidate ?? savedSettings);
     saveMutation.reset();
     onClearReloadError?.();
   };
