@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Button from '../../../components/Button';
@@ -55,9 +55,15 @@ const SEARCH_FIELDS = [
 const FIELD_MAX_LENGTH = Object.fromEntries(SEARCH_FIELDS.map(([key, , max]) => [key, max]));
 const VALID_ACCOUNT_STATUSES = new Set(['ACTIVE', 'INACTIVE', 'SUSPENDED', 'BANNED']);
 
+function formatAbsVnd(raw) {
+  const clean = String(raw ?? '0').trim().replace(/^-/, '');
+  return money(clean || '0');
+}
+
 function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
   const { generation } = useAuth();
   const { notify } = useLiveAdmin();
+  const queryClient = useQueryClient();
   const userId = String(customer.id);
 
   const pendingCommand = useSyncExternalStore(
@@ -73,8 +79,20 @@ function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
     () => getPendingCashOutSuccess(generation, userId),
   );
 
-  const [amountInput, setAmountInput] = useState(() => pendingCommand?.amountVnd || '');
-  const [note, setNote] = useState(() => pendingCommand?.note || '');
+  const observedPendingKeyRef = useRef(
+    pendingCommand?.status === 'pending' ? pendingCommand.idempotencyKey : null,
+  );
+  const callbacksRef = useRef({ notify, onCompleted, onClose });
+  useEffect(() => {
+    callbacksRef.current = { notify, onCompleted, onClose };
+  }, [notify, onCompleted, onClose]);
+
+  const [amountInput, setAmountInput] = useState(
+    () => pendingCommand?.amountVnd || settledError?.amountVnd || '',
+  );
+  const [note, setNote] = useState(
+    () => pendingCommand?.note || settledError?.note || '',
+  );
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -82,13 +100,21 @@ function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
   }, [generation]);
 
   useEffect(() => {
-    if (!settledSuccess) return;
+    if (pendingCommand?.status === 'pending') {
+      observedPendingKeyRef.current = pendingCommand.idempotencyKey;
+    }
+  }, [pendingCommand]);
+
+  useEffect(() => {
+    if (!settledSuccess || observedPendingKeyRef.current !== settledSuccess.idempotencyKey) return;
+    observedPendingKeyRef.current = null;
     const claimed = clearPendingCashOutSuccess(generation, userId, settledSuccess.idempotencyKey);
     if (!claimed) return;
-    notify(`Đã ghi nhận rút tiền mặt ${money(Math.abs(Number(settledSuccess.result?.amountVnd || 0)))}.`);
-    onCompleted?.();
-    onClose();
-  }, [generation, notify, onClose, onCompleted, settledSuccess, userId]);
+    const { notify: notifyFn, onCompleted: onCompletedFn, onClose: onCloseFn } = callbacksRef.current;
+    notifyFn(`Đã ghi nhận rút tiền mặt ${formatAbsVnd(settledSuccess.result?.amountVnd)}.`);
+    onCompletedFn?.();
+    onCloseFn();
+  }, [generation, settledSuccess, userId]);
 
   const cashOutMutation = useMutation({
     mutationFn: (command) =>
@@ -96,17 +122,22 @@ function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
         generation,
         userId,
         command,
-        executor: (snap) =>
-          cashOutAdminCustomerPoints(userId, {
+        executor: async (snap) => {
+          const result = await cashOutAdminCustomerPoints(userId, {
             amountVnd: snap.amountVnd,
             note: snap.note,
             idempotencyKey: snap.idempotencyKey,
-          }),
+          });
+          queryClient.invalidateQueries({ queryKey: ['admin', 'customers', 'points', userId] });
+          queryClient.invalidateQueries({ queryKey: ['admin', 'sales'] });
+          return result;
+        },
       }),
     onSuccess: (result, command) => {
+      observedPendingKeyRef.current = null;
       const claimed = clearPendingCashOutSuccess(generation, userId, command.idempotencyKey);
       if (!claimed) return;
-      notify(`Đã ghi nhận rút tiền mặt ${money(Math.abs(Number(result?.amountVnd || 0)))}.`);
+      notify(`Đã ghi nhận rút tiền mặt ${formatAbsVnd(result?.amountVnd)}.`);
       onCompleted?.();
       onClose();
     },
@@ -164,13 +195,17 @@ function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
     setFormError('');
   };
 
+  const handleClose = () => {
+    if (isInFlight) return;
+    clearPendingCashOutDefiniteError(generation, userId);
+    onClose();
+  };
+
   return (
     <Dialog
       open
       title="Ghi nhận rút tiền mặt từ ví điểm"
-      onClose={() => {
-        if (!isInFlight) onClose();
-      }}
+      onClose={handleClose}
       dismissible={!isInFlight}
     >
       <form className="admin-form" onSubmit={handleSubmit} noValidate>
@@ -241,7 +276,7 @@ function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
             size="compact"
             emphasis="outline"
             disabled={isInFlight}
-            onClick={onClose}
+            onClick={handleClose}
           >
             Đóng
           </Button>
@@ -256,15 +291,31 @@ function CustomerCashOutDialog({ customer, balanceVnd, onClose, onCompleted }) {
 
 function CustomerPointsPanel({ customer }) {
   const { generation } = useAuth();
+  const { notify } = useLiveAdmin();
   const queryClient = useQueryClient();
+  const userId = String(customer.id);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const [cashOutOpen, setCashOutOpen] = useState(false);
 
   const pendingCommand = useSyncExternalStore(
     subscribePendingCashOutCommand,
-    () => getPendingCashOutCommand(generation, String(customer.id)),
+    () => getPendingCashOutCommand(generation, userId),
   );
+  const backgroundSuccess = useSyncExternalStore(
+    subscribePendingCashOutCommand,
+    () => getPendingCashOutSuccess(generation, userId),
+  );
+
+  // Consume any cash-out that finished while the dialog was closed so reopening starts clean.
+  useEffect(() => {
+    if (cashOutOpen || !backgroundSuccess) return;
+    const claimed = clearPendingCashOutSuccess(generation, userId, backgroundSuccess.idempotencyKey);
+    if (!claimed) return;
+    notify(`Đã ghi nhận rút tiền mặt ${formatAbsVnd(backgroundSuccess.result?.amountVnd)}.`);
+    queryClient.invalidateQueries({ queryKey: ['admin', 'customers', 'points', userId] });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'sales'] });
+  }, [backgroundSuccess, cashOutOpen, generation, notify, queryClient, userId]);
 
   const pointsQuery = useQuery({
     queryKey: ['admin', 'customers', 'points', String(customer.id), generation, page, size],

@@ -168,7 +168,10 @@ async function withStubbedFetch(fn) {
       body: parsedBody,
     };
     calls.push(entry);
-    return new Response(JSON.stringify({ ok: true, items: [], totalItems: 0, totalPages: 1 }), {
+    const response = entry.pathname.endsWith('/cash-out')
+      ? { type: 'CASH_OUT', amountVnd: '-9007199254740993' }
+      : { ok: true, items: [], totalItems: 0, totalPages: 1 };
+    return new Response(JSON.stringify(response), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

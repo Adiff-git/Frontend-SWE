@@ -1,4 +1,4 @@
-import { api, exactJsonNumber } from './client.js';
+import { api, ApiError, exactJsonNumber } from './client.js';
 
 const MAX_JAVA_LONG = 9223372036854775807n;
 const MAX_SAFE_INT = BigInt(Number.MAX_SAFE_INTEGER);
@@ -65,7 +65,12 @@ export const cashOutAdminCustomerPoints = (
           'Idempotency-Key': cleanKey,
         },
       },
-    );
+    ).then((entry) => {
+      if (entry?.type !== 'CASH_OUT' || String(entry.amountVnd) !== '-' + String(amountJson)) {
+        throw new ApiError(502, 'Chưa xác nhận được kết quả rút tiền. Vui lòng thử lại với cùng mã giao dịch.');
+      }
+      return entry;
+    });
   } catch (err) {
     return Promise.reject(err);
   }
