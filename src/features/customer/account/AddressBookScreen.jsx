@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import useAddresses from './useAddresses';
 import AddressCard from './AddressCard';
 import AddressFormDialog from './AddressFormDialog';
@@ -35,6 +35,8 @@ export default function AddressBookScreen() {
   const [deleteError, setDeleteError] = useState(null);
   const [settingDefaultId, setSettingDefaultId] = useState(null);
   const [notice, setNotice] = useState(null);
+  const deletingRef = useRef(false);
+  const settingDefaultRef = useRef(false);
 
   const handleOpenAdd = useCallback(() => {
     setEditingAddress(null);
@@ -83,7 +85,8 @@ export default function AddressBookScreen() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deletingTarget) return;
+    if (!deletingTarget || isDeleting || deletingRef.current) return;
+    deletingRef.current = true;
     setDeleteError(null);
     try {
       await deleteAddress(deletingTarget.id);
@@ -102,10 +105,14 @@ export default function AddressBookScreen() {
       } else {
         setDeleteError(err?.message || 'Không thể xóa địa chỉ này. Vui lòng thử lại.');
       }
+    } finally {
+      deletingRef.current = false;
     }
   };
 
   const handleSetDefault = async (addr) => {
+    if (settingDefaultRef.current || settingDefaultId !== null) return;
+    settingDefaultRef.current = true;
     setSettingDefaultId(addr.id);
     setNotice(null);
     try {
@@ -128,6 +135,7 @@ export default function AddressBookScreen() {
         });
       }
     } finally {
+      settingDefaultRef.current = false;
       setSettingDefaultId(null);
     }
   };
@@ -185,7 +193,7 @@ export default function AddressBookScreen() {
       {isError && (
         <div className="address-screen__error" role="alert">
           <p>{error?.message || 'Không thể tải danh sách địa chỉ.'}</p>
-          <Button type="button" variant="secondary" onClick={() => refetch()}>
+          <Button type="button" emphasis="outline" onClick={() => refetch()}>
             Thử lại
           </Button>
         </div>
@@ -215,6 +223,7 @@ export default function AddressBookScreen() {
               onDelete={handleOpenDelete}
               onSetDefault={handleSetDefault}
               isSettingDefault={settingDefaultId === addr.id}
+              disableSetDefault={settingDefaultId !== null}
             />
           ))}
         </div>

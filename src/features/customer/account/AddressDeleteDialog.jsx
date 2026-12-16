@@ -36,11 +36,14 @@ export default function AddressDeleteDialog({
       <p style={{ margin: '0 0 20px', color: '#5f5f66', fontSize: '14px', lineHeight: 1.55 }}>
         Bạn có chắc chắn muốn xóa địa chỉ của <strong>{address?.recipientName}</strong> (
         {address?.addressText})? Thao tác này không thể hoàn tác.
+        {address?.isDefault
+          ? ' Nếu còn địa chỉ khác, hệ thống sẽ tự động đặt một địa chỉ còn lại làm mặc định.'
+          : ''}
       </p>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
         <Button
           type="button"
-          variant="secondary"
+          emphasis="outline"
           onClick={onClose}
           disabled={isPending}
         >

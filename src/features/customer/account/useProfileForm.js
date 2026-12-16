@@ -113,10 +113,16 @@ export default function useProfileForm() {
         });
       } catch (err) {
         const serverErrors = {};
-        if (err?.fieldErrors && typeof err.fieldErrors === 'object') {
-          Object.assign(serverErrors, err.fieldErrors);
-        } else if (err?.errors && typeof err.errors === 'object') {
-          Object.assign(serverErrors, err.errors);
+        const rawFieldErrors =
+          err?.fieldErrors && typeof err.fieldErrors === 'object'
+            ? err.fieldErrors
+            : err?.errors && typeof err.errors === 'object'
+              ? err.errors
+              : null;
+        if (rawFieldErrors) {
+          for (const [key, val] of Object.entries(rawFieldErrors)) {
+            serverErrors[key] = Array.isArray(val) ? val[0] : val;
+          }
         }
 
         if (err?.status === 409) {

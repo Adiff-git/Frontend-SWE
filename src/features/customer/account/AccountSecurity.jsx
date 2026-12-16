@@ -73,8 +73,17 @@ export default function AccountSecurity() {
       } else if (name === 'confirm') {
         if (!/^[0-9]{6}$/.test(code)) throw new Error('Mã xác nhận phải gồm 6 chữ số.');
         const proof = purpose === 'EMAIL_CHANGE' ? await proofFor('EMAIL_CHANGE') : undefined;
-        try { await confirmEmailChallenge(challenge.id, code, proof); }
-        finally { clearGoogleProof(); setGoogleProof(null); }
+        try {
+          await confirmEmailChallenge(challenge.id, code, proof);
+          clearGoogleProof();
+          setGoogleProof(null);
+        } catch (err) {
+          if (err?.status === 401 || err?.status === 409) {
+            clearGoogleProof();
+            setGoogleProof(null);
+          }
+          throw err;
+        }
         assertSession(owner);
         await refreshProfile();
         setChallenge(null);
@@ -96,8 +105,17 @@ export default function AccountSecurity() {
         if (user.hasLocalPassword) await changePassword(password, newPassword);
         else {
           const proof = await proofFor('INITIAL_PASSWORD');
-          try { await createInitialPassword(newPassword, proof); }
-          finally { clearGoogleProof(); setGoogleProof(null); }
+          try {
+            await createInitialPassword(newPassword, proof);
+            clearGoogleProof();
+            setGoogleProof(null);
+          } catch (err) {
+            if (err?.status === 401 || err?.status === 409) {
+              clearGoogleProof();
+              setGoogleProof(null);
+            }
+            throw err;
+          }
         }
         assertSession(owner);
         setAuthFlash('passwordChanged');
