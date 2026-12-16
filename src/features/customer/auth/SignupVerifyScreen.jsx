@@ -91,7 +91,7 @@ export default function SignupVerifyScreen() {
               <Link to="/login" className="signup-verify__login-link">
                 Chuyển sang Đăng nhập
               </Link>
-              <Button variant="secondary" onClick={handleCancel}>
+              <Button emphasis="outline" onClick={handleCancel}>
                 Bắt đầu đăng ký lại
               </Button>
             </div>
@@ -139,7 +139,6 @@ export default function SignupVerifyScreen() {
                 type="submit"
                 loading={isSubmitting}
                 disabled={isSubmitting || code.length !== 6}
-                onClick={handleConfirm}
               >
                 {isSubmitting ? 'Đang xác thực…' : 'Xác nhận và tạo tài khoản'}
               </Button>

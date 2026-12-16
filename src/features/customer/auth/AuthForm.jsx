@@ -4,36 +4,80 @@ import { Link, useLocation } from 'react-router-dom';
 import Button from '../../../components/Button';
 import FormField from '../../../components/FormField';
 import PasswordField from './PasswordField';
+import { clearAuthFlash, peekAuthFlash } from './navigation';
 import useAuthForm from './useAuthForm';
 import googleIcon from '../../../assets/auth/google.svg';
 import circleCheckIcon from '../../../assets/account/circle-check.svg';
+
+function readFlashFromState(state, signup) {
+  if (signup || !state) return null;
+  if (state.loggedOut) return 'loggedOut';
+  if (state.passwordChanged) return 'passwordChanged';
+  if (state.passwordReset) return 'passwordReset';
+  if (state.accountDeactivated) return 'accountDeactivated';
+  if (state.sessionExpired) return 'sessionExpired';
+  return null;
+}
+
+const FLASH_KEYS = ['loggedOut', 'passwordChanged', 'passwordReset', 'accountDeactivated', 'sessionExpired'];
+
+function stripFlashState(state) {
+  if (!state || typeof state !== 'object') return { hasFlash: false, rest: state };
+  let hasFlash = false;
+  const rest = {};
+  for (const [k, v] of Object.entries(state)) {
+    if (FLASH_KEYS.includes(k)) {
+      if (v) hasFlash = true;
+    } else {
+      rest[k] = v;
+    }
+  }
+  return { hasFlash, rest: Object.keys(rest).length ? rest : null };
+}
 
 function AuthForm({ signup, destination }) {
   const form = useAuthForm(signup, destination);
   const location = useLocation();
   const successHeading = useRef(null);
 
-  const [flashMessage, setFlashMessage] = useState(() => {
-    if (signup) return null;
-    if (location.state?.loggedOut) return 'loggedOut';
-    if (location.state?.passwordChanged) return 'passwordChanged';
-    return null;
-  });
+  const incomingFlash = readFlashFromState(location.state, signup) || (!signup ? peekAuthFlash() : null);
+  const [flashMessage, setFlashMessage] = useState(incomingFlash);
+  const [prevIncomingFlash, setPrevIncomingFlash] = useState(incomingFlash);
+  if (incomingFlash !== prevIncomingFlash) {
+    setPrevIncomingFlash(incomingFlash);
+    if (incomingFlash) setFlashMessage(incomingFlash);
+  }
 
   useEffect(() => {
     if (!flashMessage) return;
 
+    // Strip only flash keys from history.state.usr while preserving React Router's
+    // { key, idx } and usr.from/intent, without triggering a competing navigate().
     try {
-      window.history.replaceState({}, '');
+      const current = window.history.state;
+      if (current && typeof current === 'object' && current.usr && typeof current.usr === 'object') {
+        const { hasFlash, rest } = stripFlashState(current.usr);
+        if (hasFlash) {
+          window.history.replaceState({ ...current, usr: rest }, '');
+        }
+      }
     } catch {
       // ignore
     }
+    const clearTimer = setTimeout(() => {
+      clearAuthFlash();
+    }, 1000);
+    return () => clearTimeout(clearTimer);
   }, [flashMessage]);
 
   useAutoDismiss({
     notice: flashMessage,
-    onDismiss: () => setFlashMessage(null),
-    ignoreSelector: '.auth-form__notice--logged-out',
+    onDismiss: () => {
+      clearAuthFlash();
+      setFlashMessage(null);
+    },
+    ignoreSelector: '.auth-form__notice--logged-out, .auth-form__notice--warning',
+    interactionEvent: 'click',
   });
 
   useEffect(() => {
@@ -92,6 +136,23 @@ function AuthForm({ signup, destination }) {
           <span>Mật khẩu đã cập nhật. Vui lòng đăng nhập lại.</span>
         </div>
       )}
+      {flashMessage === 'passwordReset' && (
+        <div className="auth-form__notice auth-form__notice--logged-out" role="status">
+          <img src={circleCheckIcon} alt="" width="18" height="18" />
+          <span>Mật khẩu đã được đặt lại. Vui lòng đăng nhập bằng mật khẩu mới.</span>
+        </div>
+      )}
+      {flashMessage === 'accountDeactivated' && (
+        <div className="auth-form__notice auth-form__notice--logged-out" role="status">
+          <img src={circleCheckIcon} alt="" width="18" height="18" />
+          <span>Tài khoản đã được vô hiệu hóa. Bạn có thể đăng nhập lại bằng mật khẩu để khôi phục trước khi dữ liệu tài khoản bị xóa.</span>
+        </div>
+      )}
+      {flashMessage === 'sessionExpired' && (
+        <div className="auth-form__notice auth-form__notice--warning" role="status">
+          <span>Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.</span>
+        </div>
+      )}
       <form
         className={`auth-form__fields${signup ? ' auth-form__fields--signup' : ''}`}
         onSubmit={form.submit}
@@ -135,16 +196,21 @@ function AuthForm({ signup, destination }) {
           />
         )}
         {!signup && (
-          <label className="auth-form__remember">
-            <input
-              type="checkbox"
-              name="remember"
-              checked={form.values.remember}
-              onChange={form.change}
-              disabled={form.pending}
-            />
-            Ghi nhớ
-          </label>
+          <div className="auth-form__row">
+            <label className="auth-form__remember">
+              <input
+                type="checkbox"
+                name="remember"
+                checked={form.values.remember}
+                onChange={form.change}
+                disabled={form.pending}
+              />
+              Ghi nhớ
+            </label>
+            <Link className="auth-form__forgot" to="/forgot-password">
+              Quên mật khẩu?
+            </Link>
+          </div>
         )}
         {form.error && (
           <div className="auth-form__notice" role="alert">
