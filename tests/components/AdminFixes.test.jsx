@@ -8,6 +8,7 @@ import { makeAuthValue } from '../mocks/authFixtures.js';
 import { LiveAdminContext } from '../../src/features/admin/live/liveAdminContext.js';
 import { resetAllPendingCashOutCommands } from '../../src/features/admin/live/pendingCashOutCommands.js';
 import LiveCustomersScreen from '../../src/features/admin/live/LiveCustomersScreen.jsx';
+import LiveVouchersScreen from '../../src/features/admin/live/LiveVouchersScreen.jsx';
 import LiveSettingsScreen from '../../src/features/admin/live/LiveSettingsScreen.jsx';
 
 vi.mock('../../src/api/adminCustomers', () => ({
@@ -191,4 +192,19 @@ describe('Admin Live review-fix regression tests', () => {
     expect(client.getQueryData(queryKey).version).toBe(7);
     expect(screen.getByText(/Đã đồng bộ phiên bản v7/i)).toBeInTheDocument();
   });
+});
+
+it('shows zero savings when the sample order misses the voucher threshold', async () => {
+  const user = userEvent.setup();
+  renderWithProviders(
+    <LiveAdminContext.Provider value={{ notify: vi.fn() }}>
+      <LiveVouchersScreen create />
+    </LiveAdminContext.Provider>,
+  );
+  const preview = screen.getByText('Giảm ước tính').nextElementSibling;
+  expect(preview).toHaveTextContent('600.000₫');
+  const minimum = screen.getByLabelText(/Đơn hàng tối thiểu/i);
+  await user.clear(minimum);
+  await user.type(minimum, '7000000');
+  expect(preview).toHaveTextContent(/^0₫$/);
 });
