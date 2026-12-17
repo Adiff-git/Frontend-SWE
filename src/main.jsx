@@ -7,7 +7,13 @@ import App from './App.jsx';
 import { captureGoogleCallback } from './features/customer/auth/googleFlow';
 import './index.css';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 const googleCallback = captureGoogleCallback();
 
 createRoot(document.getElementById('root')).render(

@@ -1,8 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateAuth, authErrorMessage, googleAuthErrorMessage } from '../src/features/customer/auth/authValidation.js'
+import {
+  validateAuth,
+  validatePasswordResetRequest,
+  validatePasswordReset,
+  validateCurrentPassword,
+  authErrorMessage,
+  passwordResetErrorMessage,
+  accountSecurityErrorMessage,
+  googleAuthErrorMessage,
+} from '../src/features/customer/auth/authValidation.js'
 import { tokens } from '../src/api/tokenStore.js'
-import { refreshSession, setSessionExpiredHandler } from '../src/api/client.js'
+import { api, refreshSession, setSessionExpiredHandler } from '../src/api/client.js'
 
 const form = { email: 'user@example.com', password: 'password123', confirmPassword: 'password123', displayName: '' }
 
@@ -148,3 +157,77 @@ test('legitimate refresh rejection (401) clears matching session and triggers on
   globalThis.fetch = originalFetch
 })
 
+test('password reset and account security validators enforce policy and localize errors', () => {
+  assert.equal(validatePasswordResetRequest('user@example.com'), null)
+  assert.match(validatePasswordResetRequest(''), /nhập email/)
+  assert.match(validatePasswordResetRequest('not-an-email'), /không hợp lệ/)
+
+  assert.deepEqual(validatePasswordReset({ newPassword: 'password123', confirmPassword: 'password123' }), {})
+  assert.match(validatePasswordReset({ newPassword: 'short', confirmPassword: 'short' }).newPassword, /8 ký tự/)
+  assert.match(validatePasswordReset({ newPassword: 'password123', confirmPassword: 'other' }).confirmPassword, /khớp/)
+  const tooLong = '😀'.repeat(19)
+  assert.match(validatePasswordReset({ newPassword: tooLong, confirmPassword: tooLong }).newPassword, /72/)
+
+  assert.equal(validateCurrentPassword('secret123'), null)
+  assert.match(validateCurrentPassword(''), /mật khẩu hiện tại/)
+  assert.match(validateCurrentPassword(tooLong), /72/)
+
+  assert.match(passwordResetErrorMessage({ status: 422, code: 'RESET_TOKEN_INVALID' }), /hết hạn/)
+  assert.match(passwordResetErrorMessage({ status: 429, code: 'RATE_LIMITED' }), /quá nhiều lần/)
+  assert.match(accountSecurityErrorMessage({ status: 403, code: 'ADMIN_CANNOT_DEACTIVATE' }), /quản trị viên/)
+  assert.match(accountSecurityErrorMessage({ status: 409, code: 'PASSWORD_REQUIRED' }), /tạo mật khẩu/)
+  assert.match(accountSecurityErrorMessage({ status: 400, message: 'Current password is incorrect' }), /hiện tại không đúng/)
+  assert.match(accountSecurityErrorMessage({ status: 400, message: 'New password must be different' }), /phải khác/)
+  assert.match(accountSecurityErrorMessage({ status: 409, code: 'EMAIL_UNAVAILABLE' }), /không khả dụng/)
+  assert.match(accountSecurityErrorMessage({ status: 400, code: 'VERIFICATION_FAILED' }), /Mã xác nhận/)
+  assert.match(accountSecurityErrorMessage({ status: 409, code: 'GOOGLE_CONNECTION_CONFLICT' }), /liên kết/)
+
+  // Whitespace-only passwords rejected on signup & reset, allowed on login
+  assert.match(validateAuth({ ...form, password: '        ', confirmPassword: '        ' }, true).password, /khoảng trắng/)
+  assert.match(validatePasswordReset({ newPassword: '        ', confirmPassword: '        ' }).newPassword, /khoảng trắng/)
+  assert.deepEqual(validateAuth({ ...form, password: '        ' }, false), {})
+})
+
+test('proactive pre-refresh rotates expiring access token before autoRefresh:false identity request', async () => {
+  const originalFetch = globalThis.fetch
+  const storage = () => {
+    const entries = new Map()
+    return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: (key) => entries.delete(key) }
+  }
+  globalThis.localStorage = storage()
+  globalThis.sessionStorage = storage()
+
+  tokens.clear()
+  tokens.setRefresh('B'.repeat(43), false)
+  tokens.setAccess('stale-jwt')
+  tokens.setAccessExpiresAt(Date.now() - 1000) // already expired
+
+  const seen = []
+  globalThis.fetch = async (url, options) => {
+    seen.push({ pathname: new URL(String(url)).pathname, auth: options.headers?.Authorization })
+    if (String(url).includes('/api/auth/refresh')) {
+      return new Response(
+        JSON.stringify({
+          tokenType: 'Bearer',
+          accessTokenExpiresIn: 900,
+          refreshToken: 'C'.repeat(43),
+          refreshTokenExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+        { status: 200, headers: { Authorization: 'Bearer fresh-jwt' } },
+      )
+    }
+    return new Response(JSON.stringify({ recentAuthProof: 'proof-1', expiresAt: new Date(Date.now() + 60_000).toISOString() }), { status: 200 })
+  }
+
+  try {
+    const result = await api.post('/api/me/reauthentications', { operation: 'EMAIL_CHANGE', password: 'secret' }, { autoRefresh: false })
+    assert.equal(result.recentAuthProof, 'proof-1')
+    assert.deepEqual(seen, [
+      { pathname: '/api/auth/refresh', auth: undefined },
+      { pathname: '/api/me/reauthentications', auth: 'Bearer fresh-jwt' },
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+    tokens.clear()
+  }
+})

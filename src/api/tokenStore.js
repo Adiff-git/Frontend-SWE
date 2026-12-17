@@ -1,8 +1,12 @@
 // Access token: memory only (gone on reload, short-lived: <= 15 min).
 // Refresh token: localStorage when remembered, otherwise sessionStorage for this tab.
 let accessToken = null;
+let accessExpiresAt = null;
 let currentGeneration = 1;
 const KEY = 'refreshToken';
+const TAB_ONLY = 'authTabOnly';
+const tabScoped = () => Boolean(globalThis.sessionStorage?.getItem(KEY) || globalThis.sessionStorage?.getItem(TAB_ONLY));
+const currentStorage = () => tabScoped() ? globalThis.sessionStorage : globalThis.localStorage;
 let deadline = null;
 let sessionMarker = null;
 
@@ -14,68 +18,54 @@ export const tokens = {
   },
   getDeadline: () => deadline,
   setDeadline: (value) => { deadline = value || null; },
-  getSessionMarker: () => sessionMarker || globalThis.sessionStorage?.getItem('authSessionMarker') || globalThis.localStorage?.getItem('authSessionMarker'),
+  getSessionMarker: () => sessionMarker || currentStorage()?.getItem('authSessionMarker'),
   setSessionMarker: (value, remember = tokens.isRemembered()) => {
     sessionMarker = value;
     const target = remember ? globalThis.localStorage : globalThis.sessionStorage;
-    const other = remember ? globalThis.sessionStorage : globalThis.localStorage;
     target?.setItem('authSessionMarker', value);
-    other?.removeItem('authSessionMarker');
+    if (remember) globalThis.sessionStorage?.removeItem('authSessionMarker');
   },
-  syncExternal: () => { accessToken = null; sessionMarker = null; currentGeneration += 1; },
+  syncExternal: () => { accessToken = null; accessExpiresAt = null; sessionMarker = null; currentGeneration += 1; },
   getAccess: () => accessToken,
   setAccess: (t) => {
     accessToken = t || null;
+    if (!accessToken) accessExpiresAt = null;
   },
-  getRefresh: () => {
-    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(KEY)) {
-      return sessionStorage.getItem(KEY);
-    }
-    if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem(KEY);
-    }
-    return null;
+  getAccessExpiresAt: () => accessExpiresAt,
+  setAccessExpiresAt: (ts) => {
+    accessExpiresAt = Number.isFinite(ts) ? ts : null;
   },
-  isRemembered: () => {
-    if (typeof localStorage !== 'undefined') {
-      return Boolean(localStorage.getItem(KEY));
-    }
-    return false;
-  },
-  setRefresh: (t, remember = typeof sessionStorage !== 'undefined' ? !sessionStorage.getItem(KEY) : true) => {
-    const storage = remember
-      ? (typeof localStorage !== 'undefined' ? localStorage : null)
-      : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
-    const otherStorage = remember
-      ? (typeof sessionStorage !== 'undefined' ? sessionStorage : null)
-      : (typeof localStorage !== 'undefined' ? localStorage : null);
-
-    if (t) {
-      storage?.setItem(KEY, t);
-      otherStorage?.removeItem(KEY);
+  isAccessExpiringSoon: (skewMs = 30_000) =>
+    accessExpiresAt !== null && Date.now() + skewMs >= accessExpiresAt,
+  getRefresh: () => currentStorage()?.getItem(KEY) ?? null,
+  isRemembered: () => !tabScoped() && Boolean(globalThis.localStorage?.getItem(KEY)),
+  setRefresh: (t, remember = !tabScoped()) => {
+    // A tab-local session must never fall back to another account on logout.
+    if (remember) {
+      globalThis.sessionStorage?.removeItem(TAB_ONLY);
+      globalThis.sessionStorage?.removeItem(KEY);
     } else {
-      localStorage?.removeItem(KEY);
-      sessionStorage?.removeItem(KEY);
+      globalThis.sessionStorage?.setItem(TAB_ONLY, '1');
     }
+    const storage = remember ? globalThis.localStorage : globalThis.sessionStorage;
+    if (t) storage?.setItem(KEY, t);
+    else storage?.removeItem(KEY);
   },
-  hasSession: () => {
-    const hasSessionStorage = typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem(KEY));
-    const hasLocalStorage = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem(KEY));
-    return hasSessionStorage || hasLocalStorage;
-  },
+  hasSession: () => Boolean(tokens.getRefresh()),
   clear() {
     currentGeneration += 1;
     accessToken = null;
+    accessExpiresAt = null;
     deadline = null;
     sessionMarker = null;
-    globalThis.localStorage?.removeItem('authSessionMarker');
-    globalThis.sessionStorage?.removeItem('authSessionMarker');
+    const storage = currentStorage();
+    if (tabScoped() && globalThis.localStorage?.getItem(KEY)) {
+      globalThis.sessionStorage?.setItem(TAB_ONLY, '1');
+    } else {
+      globalThis.sessionStorage?.removeItem(TAB_ONLY);
+    }
+    storage?.removeItem('authSessionMarker');
+    storage?.removeItem(KEY);
     globalThis.sessionStorage?.removeItem('googleFlow');
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(KEY);
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(KEY);
-    }
   },
 };
