@@ -54,7 +54,7 @@ export default function ProductDetailPage() {
         <ShareProduct key={id} productId={id} />
         <ProductHighlights highlights={data.highlights} />
         <ProductSpecifications specifications={data.specifications} />
-        <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} />
+        <ProductReviews productId={id} reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>
     </div>
