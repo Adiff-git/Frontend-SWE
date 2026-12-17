@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { IconCamera } from '@tabler/icons-react';
 import useAutoDismiss from '../../../hooks/useAutoDismiss.js';
 import { useMutation } from '@tanstack/react-query';
 import useAuth from '../../../hooks/useAuth';
@@ -44,7 +45,7 @@ export default function AvatarControls() {
   });
 
   return (
-    <>
+    <div className="profile-screen__avatar-actions">
       <input
         ref={inputRef}
         type="file"
@@ -64,9 +65,10 @@ export default function AvatarControls() {
         disabled={mutation.isPending}
         onClick={() => inputRef.current?.click()}
       >
-        {mutation.isPending ? 'Đang cập nhật ảnh…' : 'Thay đổi ảnh đại diện'}
+        <IconCamera size={16} aria-hidden="true" />
+        <span>{mutation.isPending ? 'Đang cập nhật ảnh…' : 'Thay đổi ảnh đại diện'}</span>
       </button>
       {notice && <p className="profile-screen__avatar-notice" role="status">{notice}</p>}
-    </>
+    </div>
   );
 }

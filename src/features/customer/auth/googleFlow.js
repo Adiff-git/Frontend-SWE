@@ -17,7 +17,12 @@ export function clearGoogleProof() { returnedProof = null; }
 export function captureGoogleCallback() {
   if (!['/auth/google/callback', '/auth/google/error'].includes(window.location.pathname)) return null;
   const params = new URLSearchParams(window.location.search);
-  const result = { code: params.get('code'), failed: window.location.pathname.endsWith('/error') || params.has('error') };
+  const error = params.get('error');
+  const result = {
+    code: params.get('code'),
+    error,
+    failed: window.location.pathname.endsWith('/error') || params.has('error'),
+  };
   window.history.replaceState(null, '', window.location.pathname);
   return result;
 }
@@ -65,7 +70,11 @@ export async function finishGoogle(callback) {
   let flow;
   try { flow = JSON.parse(sessionStorage.getItem(FLOW_KEY)); } catch { /* Invalid redirect context. */ }
   sessionStorage.removeItem(FLOW_KEY);
-  if (!flow || !['LOGIN', 'LINK', 'REAUTH'].includes(flow.mode) || !/^[A-Za-z0-9_-]{43}$/.test(callback?.code || '') || callback.failed || !(Date.parse(flow.expiresAt) > Date.now())) {
+  if (callback?.failed) {
+    const code = callback.error ? `GOOGLE_CALLBACK_${String(callback.error).toUpperCase()}` : 'GOOGLE_CALLBACK_FAILED';
+    throw new ApiError(400, 'Lượt xác thực Google không hoàn tất. Vui lòng thử lại.', { code });
+  }
+  if (!flow || !['LOGIN', 'LINK', 'REAUTH'].includes(flow.mode) || !/^[A-Za-z0-9_-]{43}$/.test(callback?.code || '') || !(Date.parse(flow.expiresAt) > Date.now())) {
     throw new ApiError(400, 'Lượt đăng nhập Google không còn hợp lệ. Vui lòng bắt đầu lại.');
   }
   const generation = flow.mode === 'LOGIN' ? tokens.nextGeneration() : tokens.getGeneration();

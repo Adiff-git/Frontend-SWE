@@ -71,10 +71,17 @@ export default function useProfileForm() {
     setTouched((prev) => ({ ...prev, [field]: true }));
   }, []);
 
+  const resetDraft = useCallback(() => {
+    setDraft(baseline);
+    setErrors({});
+    setStatusMessage(null);
+    setTouched({});
+  }, [baseline]);
+
   const handleSubmit = useCallback(
     async (e) => {
       if (e) e.preventDefault();
-      if (isSubmittingRef.current) return;
+      if (isSubmittingRef.current) return false;
 
       const validationErrors = validateProfile(draft, baseline);
       if (Object.keys(validationErrors).length > 0) {
@@ -83,12 +90,12 @@ export default function useProfileForm() {
           type: 'error',
           text: 'Vui lòng kiểm tra lại các trường thông tin không hợp lệ.',
         });
-        return;
+        return false;
       }
 
       const changedPayload = buildProfilePayload(draft, baseline);
       if (Object.keys(changedPayload).length === 0) {
-        return;
+        return false;
       }
 
       isSubmittingRef.current = true;
@@ -111,6 +118,7 @@ export default function useProfileForm() {
           type: 'success',
           text: 'Lưu thay đổi thông tin cá nhân thành công.',
         });
+        return true;
       } catch (err) {
         const serverErrors = {};
         const rawFieldErrors =
@@ -142,6 +150,7 @@ export default function useProfileForm() {
             text: err?.message || 'Đã xảy ra lỗi khi lưu thông tin. Vui lòng thử lại.',
           });
         }
+        return false;
       } finally {
         isSubmittingRef.current = false;
         setIsPending(false);
@@ -161,5 +170,6 @@ export default function useProfileForm() {
     handleChange,
     handleBlur,
     handleSubmit,
+    resetDraft,
   };
 }

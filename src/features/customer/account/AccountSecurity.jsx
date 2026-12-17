@@ -1,4 +1,10 @@
 import { useState } from 'react';
+import {
+  IconAlertTriangle,
+  IconBrandGoogle,
+  IconLock,
+  IconMail,
+} from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../../../hooks/useAuth';
@@ -17,10 +23,18 @@ import './AccountSecurity.css';
 
 const deliveryLabels = { QUEUED: 'Đang chờ gửi', SENT: 'Đã gửi', FAILED: 'Gửi thất bại', EXPIRED: 'Đã hết hạn' };
 
+function panelForOperation(operation) {
+  if (operation === 'EMAIL_CHANGE') return 'email';
+  if (operation === 'CONNECT_GOOGLE') return 'google';
+  if (operation === 'INITIAL_PASSWORD') return 'password';
+  return null;
+}
+
 export default function AccountSecurity() {
   const { user, generation, refreshProfile, clearSession } = useAuth();
   const navigate = useNavigate();
   const [googleProof, setGoogleProof] = useState(takeGoogleProof);
+  const [activePanel, setActivePanel] = useState(() => panelForOperation(takeGoogleProof()?.operation));
   const [destination, setDestination] = useState(() => takeGoogleProof()?.context?.destination || user.email || '');
   const [challenge, setChallenge] = useState(() => takeGoogleProof()?.context?.challenge || null);
   const [purpose, setPurpose] = useState(() => takeGoogleProof()?.context?.purpose || 'EMAIL_CHANGE');
@@ -35,8 +49,17 @@ export default function AccountSecurity() {
 
   const connection = useQuery({
     queryKey: ['googleConnection', user.id, generation],
-    queryFn: ({ signal }) => getGoogleConnection({ signal }), retry: false,
+    queryFn: ({ signal }) => getGoogleConnection({ signal }),
+    retry: false,
   });
+
+  function hasProofFor(operation) {
+    return (
+      googleProof?.operation === operation
+      && googleProof.sessionMarker === tokens.getSessionMarker()
+      && Boolean(googleProof.recentAuthProof)
+    );
+  }
 
   async function proofFor(operation) {
     if (user.hasLocalPassword) {
@@ -44,14 +67,23 @@ export default function AccountSecurity() {
       if (invalidCurrent) throw new Error(invalidCurrent);
       return (await reauthenticate(operation, password)).recentAuthProof;
     }
-    if (googleProof?.operation !== operation || googleProof.sessionMarker !== tokens.getSessionMarker() || !(Date.parse(googleProof.expiresAt) > Date.now())) {
+    if (!hasProofFor(operation) || !(Date.parse(googleProof.expiresAt) > Date.now())) {
       throw new Error('Vui lòng xác thực lại bằng Google cho thao tác này.');
     }
     return googleProof.recentAuthProof;
   }
 
+  function togglePanel(panel) {
+    setNotice(null);
+    setPassword('');
+    setNewPassword('');
+    setConfirmation('');
+    setActivePanel((current) => (current === panel ? null : panel));
+  }
+
   const action = useMutation({
-    retry: false, gcTime: 0,
+    retry: false,
+    gcTime: 0,
     mutationFn: async (name) => {
       const owner = tokens.getGeneration();
       setNotice(null);
@@ -65,7 +97,8 @@ export default function AccountSecurity() {
         setPurpose(nextPurpose);
         setChallenge(result);
         setCode('');
-        setNotice('Đã tạo yêu cầu xác nhận. Trạng thái gửi email được hiển thị bên dưới.');
+        setActivePanel('email');
+        setNotice('Mã xác nhận đã được gửi tới email.');
       } else if (name === 'status') {
         const result = await getEmailChallenge(challenge.id);
         assertSession(owner);
@@ -87,6 +120,7 @@ export default function AccountSecurity() {
         assertSession(owner);
         await refreshProfile();
         setChallenge(null);
+        setActivePanel(null);
         setNotice('Email đã được xác nhận.');
       } else if (name.startsWith('reauth:')) {
         await beginGoogle({ mode: 'REAUTH', operation: name.split(':')[1], context: { challenge, purpose, destination } });
@@ -193,77 +227,373 @@ export default function AccountSecurity() {
   }
 
   const pending = action.isPending || deactivateMutation.isPending;
+  const emailPanelOpen = activePanel === 'email' || Boolean(challenge);
+  const googlePanelOpen = activePanel === 'google' && connection.data?.connected === false;
+  const passwordPanelOpen = activePanel === 'password';
 
   return (
     <section className="account-security" aria-labelledby="account-security-title">
-      <h2 id="account-security-title">Email và bảo mật</h2>
-      <p>Email hiện tại: <strong>{user.email || 'Chưa có email'}</strong> — {user.emailVerified ? 'Đã xác thực' : 'Chưa xác thực'}</p>
-      {notice && <p role="status" className="account-security__notice">{notice}</p>}
-      <Button emphasis="outline" onClick={() => refreshProfile().catch(() => setNotice('Chưa tải được hồ sơ.'))} disabled={pending}>Tải lại trạng thái tài khoản</Button>
-      <fieldset disabled={pending} className="account-security__fields">
-        <legend>Xác nhận / thay đổi email</legend>
-        {!user.emailVerified && user.email && <Button emphasis="outline" onClick={() => action.mutate('verify')}>Xác thực email hiện tại</Button>}
-        <FormField label="Email mới" type="email" value={destination} onChange={(event) => {
-          setDestination(event.target.value);
-          setChallenge(null);
-          setCode('');
-          setNotice(null);
-        }} />
-        <Button emphasis="outline" onClick={() => action.mutate('challenge')}>Gửi mã tới email mới</Button>
-        {challenge && <>
-          <p role="status">{deliveryLabels[challenge.deliveryStatus] || 'Chưa rõ trạng thái'} · Hết hạn: {new Date(challenge.expiresAt).toLocaleString('vi-VN')}</p>
-          <Button emphasis="outline" onClick={() => action.mutate('status')}>Kiểm tra trạng thái gửi</Button>
-          <FormField label="Mã xác nhận email" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6} onChange={(event) => setCode(event.target.value)} />
-          {purpose === 'EMAIL_CHANGE' && !user.hasLocalPassword && <Button emphasis="outline" onClick={() => action.mutate('reauth:EMAIL_CHANGE')}>Xác thực lại bằng Google để đổi email</Button>}
-          <Button onClick={() => action.mutate('confirm')}>Xác nhận email</Button>
-        </>}
-      </fieldset>
-      <fieldset disabled={pending} className="account-security__fields">
-        <legend>Xác thực tài khoản</legend>
-        {user.hasLocalPassword ? <PasswordField label="Mật khẩu hiện tại" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" hint="Nhập để xác nhận thao tác đổi email, mật khẩu hoặc liên kết Google." />
-          : <p>Tài khoản dùng Google. Xác thực lại bằng tài khoản Google đã liên kết trước thao tác nhạy cảm.</p>}
-        <p>{connection.isPending ? 'Đang tải kết nối Google…' : connection.isError ? 'Chưa tải được trạng thái Google.' : connection.data.connected ? 'Đã liên kết Google' : 'Chưa liên kết Google'}</p>
-        {connection.isError && <Button emphasis="outline" onClick={() => connection.refetch()}>Tải lại kết nối</Button>}
-        {connection.data?.connected === false && <>
-          {!user.hasLocalPassword && <Button emphasis="outline" onClick={() => action.mutate('reauth:CONNECT_GOOGLE')}>Xác thực Google để liên kết</Button>}
-          <Button emphasis="outline" onClick={() => action.mutate('link')}>Liên kết Google</Button>
-        </>}
-        {googleProof && <p role="status">Đã xác thực cho thao tác {googleProof.operation}. Hoàn tất trước {new Date(googleProof.expiresAt).toLocaleTimeString('vi-VN')}.</p>}
-      </fieldset>
-      <form onSubmit={(event) => { event.preventDefault(); if (!pending) action.mutate('password'); }}>
-        <fieldset disabled={pending} className="account-security__fields">
-          <legend>{user.hasLocalPassword ? 'Đổi mật khẩu' : 'Tạo mật khẩu đăng nhập'}</legend>
-          <PasswordField label="Mật khẩu mới" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" />
-          <PasswordField label="Xác nhận mật khẩu mới" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="new-password" />
-          {!user.hasLocalPassword && <Button emphasis="outline" onClick={() => action.mutate('reauth:INITIAL_PASSWORD')}>Xác thực Google để tạo mật khẩu</Button>}
-          <p>Đổi hoặc tạo mật khẩu thành công sẽ đăng xuất tất cả phiên. Bạn cần đăng nhập lại.</p>
-          <Button type="submit" loading={action.isPending}>Lưu mật khẩu</Button>
-        </fieldset>
-      </form>
+      <div className="account-security__header">
+        <h2 id="account-security-title" className="account-security__title">
+          Email và bảo mật
+        </h2>
+      </div>
 
-      <fieldset disabled={pending} className="account-security__fields account-security__fields--danger">
-        <legend>Vô hiệu hóa tài khoản</legend>
-        <p>
-          Khi vô hiệu hóa, tài khoản sẽ tạm ngừng hoạt động và đăng xuất khỏi mọi thiết bị. Bạn có thể đăng nhập lại
-          bằng mật khẩu để khôi phục trước khi hết thời hạn lưu giữ. Sau thời hạn này, dữ liệu hồ sơ sẽ bị xóa vĩnh viễn.
+      {notice && (
+        <p role="status" className="account-security__notice">
+          {notice}
         </p>
-        {!user.hasLocalPassword && (
-          <p className="account-security__notice">
-            Tài khoản đăng nhập bằng Google cần tạo mật khẩu ở mục phía trên trước khi vô hiệu hóa tài khoản.
-          </p>
-        )}
-        <div>
-          <Button
-            type="button"
-            emphasis="outline"
-            intent="danger"
-            disabled={pending || !user.hasLocalPassword}
-            onClick={openDeactivateDialog}
-          >
-            Vô hiệu hóa tài khoản
-          </Button>
+      )}
+
+      <div className="account-security__list">
+        {/* Row 1: Email */}
+        <div className="account-security__item">
+          <div className="account-security__row">
+            <div className="account-security__row-main">
+              <IconMail size={18} className="account-security__row-icon" aria-hidden="true" />
+              <div className="account-security__row-text">
+                <div className="account-security__row-heading">
+                  <span className="account-security__row-title">Email</span>
+                  <span className="account-security__status">
+                    {user.emailVerified ? 'Đã xác thực' : 'Chưa xác thực'}
+                  </span>
+                </div>
+                <p className="account-security__row-value">{user.email || 'Chưa có email'}</p>
+              </div>
+            </div>
+
+            <div className="account-security__row-controls">
+              {!user.emailVerified && user.email && (
+                <Button
+                  emphasis="outline"
+                  size="compact"
+                  disabled={pending}
+                  onClick={() => action.mutate('verify')}
+                >
+                  Xác thực
+                </Button>
+              )}
+              <Button
+                emphasis="outline"
+                size="compact"
+                disabled={pending}
+                aria-expanded={emailPanelOpen}
+                onClick={() => {
+                  if (emailPanelOpen) setChallenge(null);
+                  togglePanel('email');
+                }}
+              >
+                {emailPanelOpen ? 'Đóng' : 'Đổi email'}
+              </Button>
+            </div>
+          </div>
+
+          {emailPanelOpen && (
+            <fieldset disabled={pending} className="account-security__panel">
+              <div className="account-security__email-row">
+                <FormField
+                  label="Email mới"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={destination}
+                  onChange={(event) => {
+                    setDestination(event.target.value);
+                    setChallenge(null);
+                    setCode('');
+                    setNotice(null);
+                  }}
+                />
+                <Button
+                  emphasis="outline"
+                  size="compact"
+                  className="account-security__email-send-btn"
+                  onClick={() => action.mutate('challenge')}
+                >
+                  Gửi mã tới email mới
+                </Button>
+              </div>
+
+              {challenge && (
+                <div className="account-security__challenge-box">
+                  <p role="status" className="account-security__challenge-meta">
+                    {deliveryLabels[challenge.deliveryStatus] || 'Chưa rõ trạng thái'} · Hết hạn:{' '}
+                    {new Date(challenge.expiresAt).toLocaleString('vi-VN')}
+                  </p>
+                  <FormField
+                    label="Mã xác nhận email"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="Nhập 6 chữ số"
+                    value={code}
+                    maxLength={6}
+                    onChange={(event) => setCode(event.target.value)}
+                  />
+                  {purpose === 'EMAIL_CHANGE' && (
+                    user.hasLocalPassword ? (
+                      <PasswordField
+                        label="Mật khẩu hiện tại"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        autoComplete="current-password"
+                      />
+                    ) : hasProofFor('EMAIL_CHANGE') ? (
+                      <p role="status" className="account-security__proof-banner">
+                        Đã xác thực Google đến {new Date(googleProof.expiresAt).toLocaleTimeString('vi-VN')}.
+                      </p>
+                    ) : (
+                      <div>
+                        <Button
+                          emphasis="outline"
+                          size="compact"
+                          onClick={() => action.mutate('reauth:EMAIL_CHANGE')}
+                        >
+                          Xác thực lại bằng Google để đổi email
+                        </Button>
+                      </div>
+                    )
+                  )}
+                  <div className="account-security__row-actions">
+                    <Button size="compact" onClick={() => action.mutate('confirm')}>
+                      Xác nhận email
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </fieldset>
+          )}
         </div>
-      </fieldset>
+
+        {/* Row 2: Google Connection */}
+        <div className="account-security__item">
+          <div className="account-security__row">
+            <div className="account-security__row-main">
+              <IconBrandGoogle size={18} className="account-security__row-icon" aria-hidden="true" />
+              <div className="account-security__row-text">
+                <div className="account-security__row-heading">
+                  <span className="account-security__row-title">Tài khoản Google</span>
+                  <span className="account-security__status">
+                    {connection.isPending
+                      ? 'Đang tải…'
+                      : connection.isError
+                        ? 'Chưa tải được'
+                        : connection.data.connected
+                          ? 'Đã liên kết'
+                          : 'Chưa liên kết'}
+                  </span>
+                </div>
+                <p className="account-security__row-value">
+                  {connection.data?.connected
+                    ? 'Có thể đăng nhập bằng Google.'
+                    : 'Liên kết để đăng nhập bằng Google.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="account-security__row-controls">
+              {connection.isError && (
+                <Button emphasis="outline" size="compact" onClick={() => connection.refetch()}>
+                  Thử lại
+                </Button>
+              )}
+              {connection.data?.connected === false && (
+                <Button
+                  emphasis="outline"
+                  size="compact"
+                  disabled={pending}
+                  aria-expanded={googlePanelOpen}
+                  onClick={() => togglePanel('google')}
+                >
+                  {googlePanelOpen ? 'Đóng' : 'Liên kết Google'}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {googlePanelOpen && (
+            <fieldset disabled={pending} className="account-security__panel">
+              {user.hasLocalPassword ? (
+                <>
+                  <PasswordField
+                    label="Mật khẩu hiện tại"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password"
+                  />
+                  <div className="account-security__row-actions">
+                    <Button size="compact" onClick={() => action.mutate('link')}>
+                      Xác nhận liên kết Google
+                    </Button>
+                  </div>
+                </>
+              ) : hasProofFor('CONNECT_GOOGLE') ? (
+                <div className="account-security__row-actions">
+                  <p role="status" className="account-security__proof-banner">
+                    Đã xác thực Google đến {new Date(googleProof.expiresAt).toLocaleTimeString('vi-VN')}.
+                  </p>
+                  <Button size="compact" onClick={() => action.mutate('link')}>
+                    Hoàn tất liên kết Google
+                  </Button>
+                </div>
+              ) : (
+                <div className="account-security__row-actions">
+                  <Button
+                    emphasis="outline"
+                    size="compact"
+                    onClick={() => action.mutate('reauth:CONNECT_GOOGLE')}
+                  >
+                    Xác thực Google để liên kết
+                  </Button>
+                </div>
+              )}
+            </fieldset>
+          )}
+        </div>
+
+        {/* Row 3: Password */}
+        <div className="account-security__item">
+          <div className="account-security__row">
+            <div className="account-security__row-main">
+              <IconLock size={18} className="account-security__row-icon" aria-hidden="true" />
+              <div className="account-security__row-text">
+                <div className="account-security__row-heading">
+                  <span className="account-security__row-title">
+                    {user.hasLocalPassword ? 'Mật khẩu' : 'Mật khẩu đăng nhập'}
+                  </span>
+                  <span className="account-security__status">
+                    {user.hasLocalPassword ? 'Đã thiết lập' : 'Chưa thiết lập'}
+                  </span>
+                </div>
+                <p className="account-security__row-value">
+                  {user.hasLocalPassword
+                    ? 'Thay đổi mật khẩu đăng nhập.'
+                    : 'Tạo mật khẩu để đăng nhập bằng email.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="account-security__row-controls">
+              <Button
+                emphasis="outline"
+                size="compact"
+                disabled={pending}
+                aria-expanded={passwordPanelOpen}
+                onClick={() => togglePanel('password')}
+              >
+                {passwordPanelOpen
+                  ? 'Đóng'
+                  : user.hasLocalPassword
+                    ? 'Đổi mật khẩu'
+                    : 'Tạo mật khẩu'}
+              </Button>
+            </div>
+          </div>
+
+          {passwordPanelOpen && (
+            !user.hasLocalPassword && !hasProofFor('INITIAL_PASSWORD') ? (
+              <fieldset disabled={pending} className="account-security__panel">
+                <p className="account-security__row-value">
+                  Xác thực lại đúng tài khoản Google đang liên kết trước khi tạo mật khẩu đăng nhập.
+                </p>
+                <div className="account-security__row-actions">
+                  <Button
+                    type="button"
+                    emphasis="outline"
+                    size="compact"
+                    onClick={() => togglePanel('password')}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    onClick={() => action.mutate('reauth:INITIAL_PASSWORD')}
+                  >
+                    Xác thực Google để tạo mật khẩu
+                  </Button>
+                </div>
+              </fieldset>
+            ) : (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!pending) action.mutate('password');
+                }}
+              >
+                <fieldset disabled={pending} className="account-security__panel">
+                  {user.hasLocalPassword ? (
+                    <PasswordField
+                      label="Mật khẩu hiện tại"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete="current-password"
+                    />
+                  ) : (
+                    <p role="status" className="account-security__proof-banner">
+                      Đã xác thực Google đến {new Date(googleProof.expiresAt).toLocaleTimeString('vi-VN')}.
+                    </p>
+                  )}
+                  <div className="account-security__password-grid">
+                    <PasswordField
+                      label="Mật khẩu mới"
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      autoComplete="new-password"
+                    />
+                    <PasswordField
+                      label="Xác nhận mật khẩu mới"
+                      value={confirmation}
+                      onChange={(event) => setConfirmation(event.target.value)}
+                      autoComplete="new-password"
+                    />
+                  </div>
+                  <div className="account-security__row-actions">
+                    <Button
+                      type="button"
+                      emphasis="outline"
+                      size="compact"
+                      onClick={() => togglePanel('password')}
+                    >
+                      Hủy
+                    </Button>
+                    <Button type="submit" size="compact" loading={action.isPending}>
+                      Lưu mật khẩu
+                    </Button>
+                  </div>
+                </fieldset>
+              </form>
+            )
+          )}
+        </div>
+
+        {/* Row 4: Deactivate Account */}
+        <div className="account-security__item">
+          <div className="account-security__row">
+            <div className="account-security__row-main">
+              <IconAlertTriangle size={18} className="account-security__row-icon" aria-hidden="true" />
+              <div className="account-security__row-text">
+                <span className="account-security__row-title">Vô hiệu hóa tài khoản</span>
+                <p className="account-security__row-value">
+                  {!user.hasLocalPassword
+                    ? 'Tài khoản đăng nhập bằng Google cần tạo mật khẩu ở mục phía trên trước khi vô hiệu hóa tài khoản.'
+                    : 'Tạm ngừng hoạt động tài khoản và đăng xuất khỏi mọi thiết bị.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="account-security__row-controls">
+              <Button
+                type="button"
+                emphasis="outline"
+                size="compact"
+                disabled={pending || !user.hasLocalPassword}
+                onClick={openDeactivateDialog}
+              >
+                Vô hiệu hóa tài khoản
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <Dialog
         open={deactivateOpen}
