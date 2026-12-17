@@ -1,19 +1,260 @@
 .account-security {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-12);
-  padding: var(--space-24);
-  display: grid;
-  gap: var(--space-16);
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #e3e3e8);
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
 }
-.account-security h2 { margin: 0; font-family: var(--font-family-heading); }
-.account-security p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
-.account-security__fields { display: grid; gap: var(--space-16); margin: 0; padding: var(--space-16); border: 1px solid var(--color-border); border-radius: var(--radius-8); min-width: 0; }
-.account-security__fields legend { padding: 0 var(--space-2); font-weight: 600; }
-.account-security__fields--danger { border-color: var(--color-error); }
-.account-security__fields--danger legend { color: var(--color-error); }
-.account-security__notice { color: var(--color-text-secondary); }
-.account-security__dialog-form { display: grid; gap: var(--space-16); }
-.account-security__dialog-form p { margin: 0; line-height: 1.6; color: var(--color-text-secondary); }
-.account-security__dialog-error { margin: 0; color: var(--color-error); font-size: var(--font-size-13); font-weight: var(--font-weight-medium); }
-.account-security__dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-12); flex-wrap: wrap; }
+
+.account-security__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-security__title {
+  margin: 0;
+  font-family: var(--font-family-heading, 'Manrope', sans-serif);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold, 700);
+  color: var(--color-text, #1d1d1f);
+}
+
+.account-security__notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background-color: var(--color-surface-subtle, #f5f5f7);
+  border: 1px solid var(--color-border, #e3e3e8);
+  color: var(--color-text, #1d1d1f);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.account-security__list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border, #e3e3e8);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.account-security__item {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+  background-color: var(--color-surface, #ffffff);
+}
+
+.account-security__item + .account-security__item {
+  border-top: 1px solid var(--color-border, #e3e3e8);
+}
+
+.account-security__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.account-security__row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.account-security__row-icon {
+  color: var(--color-text-secondary, #5f5f66);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.account-security__row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-security__row-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-security__row-title {
+  font-family: var(--font-family-heading, 'Manrope', sans-serif);
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text, #1d1d1f);
+}
+
+.account-security__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background-color: var(--color-surface-subtle, #f5f5f7);
+  border: 1px solid var(--color-border, #e3e3e8);
+  color: var(--color-text-secondary, #5f5f66);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium, 500);
+  line-height: 1.4;
+}
+
+.account-security__row-value {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-secondary, #5f5f66);
+  overflow-wrap: anywhere;
+}
+
+.account-security__row-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.account-security__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 0;
+  border-top: 1px solid var(--color-border, #e3e3e8);
+  margin: 14px 0 0;
+  padding: 16px 0 2px;
+  min-width: 0;
+}
+
+.account-security__email-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.account-security__email-send-btn {
+  min-height: var(--control-height, 44px);
+  white-space: nowrap;
+}
+
+.account-security__challenge-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  background-color: var(--color-surface-subtle, #f5f5f7);
+  border: 1px solid var(--color-border, #e3e3e8);
+}
+
+.account-security__challenge-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-secondary, #5f5f66);
+}
+
+.account-security__password-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.account-security__proof-banner {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--color-surface-subtle, #f5f5f7);
+  border: 1px solid var(--color-border, #e3e3e8);
+  color: var(--color-text, #1d1d1f);
+  font-size: 12.5px;
+}
+
+.account-security__row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* PasswordField eye button styling when AuthScreen.css is not loaded */
+.account-security .auth-form__password-toggle,
+.account-security__dialog-form .auth-form__password-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--control-height, 44px);
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-8, 8px);
+  background: transparent;
+  cursor: pointer;
+}
+
+.account-security .auth-form__password-toggle:hover:not(:disabled),
+.account-security__dialog-form .auth-form__password-toggle:hover:not(:disabled) {
+  background-color: rgb(0 0 0 / 4%);
+}
+
+.account-security .auth-form__password-toggle:disabled,
+.account-security__dialog-form .auth-form__password-toggle:disabled {
+  cursor: wait;
+}
+
+.account-security__dialog-form {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.account-security__dialog-form p {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.account-security__dialog-error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--font-size-13);
+  font-weight: var(--font-weight-medium);
+}
+
+.account-security__dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .account-security {
+    padding: 18px;
+  }
+
+  .account-security__row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .account-security__row-controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .account-security__email-row,
+  .account-security__password-grid {
+    grid-template-columns: 1fr;
+  }
+}

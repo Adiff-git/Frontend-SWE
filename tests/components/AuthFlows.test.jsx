@@ -131,9 +131,13 @@ describe('Auth password reset and account deactivation screens', () => {
       },
     );
 
-    const reloadBtn = screen.getByRole('button', { name: /Tải lại trạng thái tài khoản/i });
-    expect(reloadBtn).toHaveClass('button--outline');
-    expect(reloadBtn).not.toHaveAttribute('variant');
+    const changeEmailBtn = screen.getByRole('button', { name: /Đổi email/i });
+    expect(changeEmailBtn).toHaveClass('button--outline');
+    expect(changeEmailBtn).not.toHaveAttribute('variant');
+    expect(screen.queryByLabelText(/^Mật khẩu mới/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Đổi mật khẩu/i }));
+    expect(screen.getByLabelText(/^Mật khẩu mới/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Vô hiệu hóa tài khoản/i }));
     const dialog = await screen.findByRole('dialog');
@@ -241,6 +245,7 @@ it('discards the verification challenge when the recipient changes', async () =>
   const user = userEvent.setup();
   createEmailChallenge.mockResolvedValueOnce({ id: 'challenge', expiresAt: new Date().toISOString() });
   renderWithProviders(<AccountSecurity />);
+  await user.click(screen.getByRole('button', { name: /Đổi email/i }));
   const email = screen.getByLabelText(/^Email mới/i);
   await user.type(email, 'a@example.com');
   await user.click(screen.getByRole('button', { name: /Gửi mã tới email mới/i }));

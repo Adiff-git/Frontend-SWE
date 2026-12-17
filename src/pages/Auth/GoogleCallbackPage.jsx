@@ -6,6 +6,24 @@ import { finishGoogle } from '../../features/customer/auth/googleFlow';
 import { isLiveAdminEnabled } from '../../features/customer/auth/navigation';
 
 function googleCallbackErrorMessage(failure) {
+  if (failure?.code === 'GOOGLE_CALLBACK_CANCELLED') {
+    return 'Bạn đã hủy xác thực Google.';
+  }
+  if (failure?.code === 'GOOGLE_CALLBACK_PROVIDER_UNAVAILABLE') {
+    return 'Không thể kết nối tới Google lúc này. Vui lòng thử lại sau.';
+  }
+  if (failure?.code === 'GOOGLE_CALLBACK_IDENTITY_INVALID') {
+    return 'Google chưa xác nhận lại phiên đăng nhập mới. Hãy đăng nhập lại đúng tài khoản Google đã liên kết khi được yêu cầu.';
+  }
+  if (failure?.code === 'HANDOFF_INVALID' || failure?.code === 'GOOGLE_ATTEMPT_INVALID') {
+    return 'Tài khoản Google vừa chọn không khớp với tài khoản hiện tại hoặc phiên xác thực đã hết hạn. Vui lòng thử lại.';
+  }
+  if (failure?.code === 'PASSWORD_ALREADY_SET') {
+    return 'Tài khoản này đã có mật khẩu đăng nhập.';
+  }
+  if (failure?.code === 'PASSWORD_REQUIRED') {
+    return 'Tài khoản này đã có mật khẩu. Vui lòng xác thực bằng mật khẩu hiện tại trong hồ sơ.';
+  }
   if (failure?.code === 'ACCOUNT_CONNECTION_REQUIRED') {
     return 'Email đã thuộc một tài khoản khác. Hãy đăng nhập tài khoản đó rồi liên kết Google trong hồ sơ.';
   }
