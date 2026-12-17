@@ -54,3 +54,28 @@
 .comparison-picker__empty {
     grid-column: 1 / -1;
 }
+
+.comparison-product-card {
+    position: relative;
+}
+
+.comparison-product-card__remove {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #d0d5dd;
+    border-radius: 50%;
+    background: #fff;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+    .comparison-product-card__remove:hover {
+        background: #f2f4f7;
+    }

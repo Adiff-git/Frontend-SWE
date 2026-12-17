@@ -1,25 +1,52 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import "../storefront/StorefrontPage.css";
 import "./ComparisonPage.css";
 import ComparisonBreadcrumb from "./ComparisonBreadcrumb.jsx";
 import ComparisonProductCard from "./ComparisonProductCard.jsx";
 import ComparisonProductPicker from "./ComparisonProductPicker.jsx";
+import ComparisonPickerFilters from "./ComparisonPickerFilters.jsx";
 import useComparison from "./useComparison.js";
 import useComparisonCandidates from "./useComparisonCandidates.js";
+import useComparisonCategories from "./useComparisonCategories.js";
+import useDebounce from "../../../hooks/useDebounce.js";
 import { MAX_COMPARE, MIN_COMPARE, parseComparisonIds } from "./comparisonMapper.js";
+
+const PAGE_SIZE = 12;
 
 export default function ComparisonPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawIds = searchParams.get("ids");
   const ids = useMemo(() => parseComparisonIds(rawIds), [rawIds]);
   const { products, loading, error, reload } = useComparison(ids);
-  const picker = useComparisonCandidates({ ids, knownCategoryId: products[0]?.categoryId });
-  //const picker = { categoryId: null, candidates: [], loading: false, error: null };
+
+  const [chosenCategoryId, setChosenCategoryId] = useState(null);
+  const [search, setSearch] = useState("");
+  const [size, setSize] = useState(PAGE_SIZE);
+  const debouncedSearch = useDebounce(search, 400);
+
+  const categories = useComparisonCategories();
+  const picker = useComparisonCandidates({
+    ids,
+    knownCategoryId: products[0]?.categoryId,
+    chosenCategoryId,
+    query: debouncedSearch,
+    size,
+  });
 
   function toggleProduct(id) {
     const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(0, MAX_COMPARE);
     setSearchParams(next.length ? { ids: next.join(",") } : {}, { replace: true });
+  }
+
+  function changeCategory(id) {
+    setChosenCategoryId(id);
+    setSize(PAGE_SIZE);
+  }
+
+  function changeSearch(text) {
+    setSearch(text);
+    setSize(PAGE_SIZE);
   }
 
   return (
@@ -29,14 +56,13 @@ export default function ComparisonPage() {
         <header className="comparison-page__heading">
           <h1 className="comparison-page__title" data-node-id="385:5684">So sánh sản phẩm</h1>
           <p className="comparison-page__description" data-node-id="385:5702">
-            Chọn chiếc laptop phù hợp với nhu cầu của bạn. So sánh tối đa 3 sản phẩm.
+            Chọn chiếc sản phẩm phù hợp với nhu cầu của bạn. So sánh tối đa 3 sản phẩm.
           </p>
         </header>
 
         {ids.length < MIN_COMPARE && (
           <p className="comparison-page__status">
             Hãy chọn ít nhất {MIN_COMPARE} sản phẩm cùng danh mục để so sánh.
-            {ids.length === 0 && <> <Link to="/products">Xem danh sách sản phẩm</Link></>}
           </p>
         )}
 
@@ -58,27 +84,45 @@ export default function ComparisonPage() {
             data-node-id="385:5703"
           >
             {products.map((product) => (
-              <ComparisonProductCard key={product.id} product={product} />
+              <ComparisonProductCard key={product.id} product={product} onRemove={toggleProduct} />
             ))}
           </section>
         )}
 
-        {picker.categoryId && (
-          <section className="comparison-page__picker" aria-label="Chọn sản phẩm để so sánh">
-            <h2 className="comparison-page__picker-title">Thêm sản phẩm để so sánh</h2>
-            {picker.loading && <p className="comparison-page__status" role="status">Đang tải danh sách...</p>}
-            {picker.error && <p className="comparison-page__status" role="alert">Không thể tải danh sách sản phẩm.</p>}
-            {!picker.loading && !picker.error && (
+        <section className="comparison-page__picker" aria-label="Chọn sản phẩm để so sánh">
+          <h2 className="comparison-page__picker-title">Thêm sản phẩm để so sánh</h2>
+
+          <ComparisonPickerFilters
+            categories={categories.categories}
+            categoryId={picker.categoryId}
+            categoryLocked={Boolean(picker.lockedCategoryId)}
+            onCategoryChange={changeCategory}
+            query={search}
+            onQueryChange={changeSearch}
+          />
+
+          {!picker.hasFilter && (
+            <p className="comparison-page__status">Chọn danh mục hoặc nhập từ khóa để tìm sản phẩm.</p>
+          )}
+          {picker.loading && <p className="comparison-page__status" role="status">Đang tải danh sách...</p>}
+          {picker.error && <p className="comparison-page__status" role="alert">Không thể tải danh sách sản phẩm.</p>}
+
+          {picker.hasFilter && !picker.loading && !picker.error && (
+            <>
               <ComparisonProductPicker
                 products={picker.candidates}
                 selectedIds={ids}
                 maxSelected={MAX_COMPARE}
                 onToggle={toggleProduct}
               />
-              //<p>{picker.candidates.length}</p>
-            )}
-          </section>
-        )}
+              {picker.hasMore && (
+                <button type="button" onClick={() => setSize((s) => Math.min(s + PAGE_SIZE, 100))}>
+                  Xem thêm
+                </button>
+              )}
+            </>
+          )}
+        </section>
       </div>
     </main>
   );

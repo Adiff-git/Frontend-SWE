@@ -40,6 +40,23 @@ describe('ProductHero add-to-cart', () => {
     vi.mocked(cartApi.addCartItem).mockResolvedValue(makeRawCart());
   });
 
+  it('shows only the selected variant specifications', async () => {
+    const user = userEvent.setup();
+    const product = toProductHeroView({
+      ...rawProductWithVariants,
+      variants: rawProductWithVariants.variants.map((variant, index) => ({
+        ...variant,
+        technicalSpecifications: { values: { chip: `Processor ${index}` } },
+      })),
+    });
+    renderWithProviders(<ProductHero product={product} />);
+    expect(screen.getByRole('heading', { name: 'Thông số kỹ thuật' })).toBeVisible();
+    expect(screen.getByText('Processor 0')).toBeVisible();
+    await user.click(screen.getByText(product.options[1].storage, { selector: 'strong' }));
+    expect(screen.queryByText('Processor 0')).toBeNull();
+    expect(screen.getByText('Processor 1')).toBeVisible();
+  });
+
   it('announces quantity changes and respects the selected variant inventory', async () => {
     const user = userEvent.setup();
     const product = toProductHeroView(rawProductWithVariants);

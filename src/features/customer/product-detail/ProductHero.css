@@ -1,9 +1,6 @@
 .product-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding-top: 16px; }
 .product-hero__image-frame { position: relative; height: 580px; border: 1px solid var(--color-border); border-radius: 16px; display: grid; place-items: center; padding: 60px 36px; }
 .product-hero__image-frame img { display: block; width: 100%; max-width: 460px; max-height: 440px; object-fit: contain; }
-.product-hero__badges { display: flex; flex-wrap: wrap; gap: 8px; position: absolute; top: 20px; left: 20px; }
-.product-hero__badges span { display: flex; align-items: center; gap: 4px; border-radius: 30px; padding: 4px 12px; background: var(--color-brand-subtle); color: var(--color-brand-strong); font-size: 12px; font-weight: 700; }
-.product-hero__badges span + span { background: var(--color-surface-subtle); color: var(--color-text-secondary); font-weight: 600; }
 .product-hero__image-label { position: absolute; left: 20px; bottom: 20px; display: flex; gap: 8px; align-items: center; padding: 8px 14px; background: var(--color-surface); border-radius: 12px; font-size: 13px; font-weight: 500; }
 .product-hero__image-label svg { color: var(--color-brand-strong); }
 .product-hero__media-footer { height: 72px; margin-top: 24px; background: var(--color-surface-subtle); border-radius: 12px; }
@@ -18,7 +15,6 @@
 .product-hero__price small { color: var(--color-text-secondary); font-size: 12px; }
 .product-hero__option-label { display: flex; justify-content: space-between; gap: 12px; margin: 20px 0 10px; color: var(--color-text-secondary); font-size: 13px; }
 .product-hero__option-label strong { color: var(--color-text-storefront); }
-.product-hero__swatch { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--color-surface); outline: 2px solid var(--color-brand-strong); background: var(--color-text-muted); cursor: pointer; }
 .product-hero__storage { display: flex; gap: 10px; }
 .product-hero__storage-option { flex: 1; max-width: 154px; padding: 10px 4px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); cursor: pointer; }
 .product-hero__storage-option.is-selected { border: 2px solid var(--color-brand); padding: 9px 3px; }

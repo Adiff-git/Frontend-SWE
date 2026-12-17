@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAddresses, createAddress } from "../../../api/addresses.js";
-import { getCart, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
+import { getStore, getPoints, getCart, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
 
-// Mirrors CheckoutServiceImpl.SHIPPING_FEE until the cart API provides a quote.
-const SHIPPING_FEE = 30_000;
 
 const MESSAGES = {
   CHECKOUT_IN_PROGRESS: "Đơn hàng đang được xử lý, vui lòng thử lại sau giây lát.",
@@ -31,6 +29,8 @@ function fetchCheckoutData() {
     getAddresses(),
     listVouchers().catch(() => ({ items: [] })),
     listPaymentMethods(),
+    getStore(),
+    getPoints().catch(() => null),
   ]);
 }
 
@@ -41,7 +41,9 @@ export default function useCheckout() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
-  const [receipt, setReceipt] = useState(null);
+  const [shippingFee, setShippingFee] = useState(0);
+  const [balance, setBalance] = useState(null);
+  const [points, setPoints] = useState("");
   const attempt = useRef({ key: null, signature: null });
   const [vouchers, setVouchers] = useState([]);
   const [voucherBusy, setVoucherBusy] = useState(false);
@@ -49,7 +51,9 @@ export default function useCheckout() {
   const [paymentMethodId, setPaymentMethodId] = useState(null);
   const [note, setNote] = useState("");
 
-  const applyData = useCallback(([c, a, v, p]) => {
+  const applyData = useCallback(([c, a, v, p, store, wallet]) => {
+    setShippingFee(store.shippingFee);
+    setBalance(wallet?.balanceVnd ?? null);
     setCart(c);
     setAddresses(a);
     setVouchers(v.items);
@@ -83,27 +87,42 @@ export default function useCheckout() {
 
   const items = (cart?.items ?? []).filter((i) => i.selected && i.purchasable);
 
-  const selectVoucher = useCallback(async (walletEntitlementId) => {
+  const updateVoucher = useCallback(async (selection) => {
       setVoucherBusy(true);
       setError(null);
       try {
-        if (walletEntitlementId == null) {
+        if (selection == null) {
           await removeVoucher();       // 204, no body
           setCart(await getCart());
         } else {
-          setCart(await applyVoucher(walletEntitlementId)); // returns the updated cart
+          setCart(await applyVoucher(selection));
+          if (selection.code) {
+            const wallet = await listVouchers().catch(() => null);
+            if (wallet) setVouchers(wallet.items);
+          }
         }
       } catch (err) {
+        if (selection?.code) throw err;
         setError(toCheckoutError(err));
       } finally {
         setVoucherBusy(false);
       }
   }, []);
 
+  const gross = Number(cart?.finalTotal?.amount ?? 0) + shippingFee;
+  const maxPoints = Math.min(balance ?? 0, gross);
+  const pointsToUse = Number(points);
+  const validPoints = Number.isSafeInteger(pointsToUse) && pointsToUse >= 0 && pointsToUse <= maxPoints;
+  const total = gross - (validPoints ? pointsToUse : 0);
+  const online = paymentMethods.find((method) => method.id === paymentMethodId)?.code === "VNPAY";
+  const invalidAmount = online && (total < 5000 || total > 50_000_000);
+  const canSubmit = !loading && !submitting && !voucherBusy && items.length > 0 &&
+    addressId != null && paymentMethodId != null && validPoints && !invalidAmount;
+
   const submit = useCallback(async () => {
-      if (!addressId || !paymentMethodId || submitting) return;
+      if (!canSubmit) return;
       const cleanNote = note.trim() || undefined;
-      const signature = `${addressId}|${paymentMethodId}|${cleanNote ?? ""}`;
+      const signature = `${addressId}|${paymentMethodId}|${pointsToUse}|${cleanNote ?? ""}`;
       if (attempt.current.signature !== signature) {
         attempt.current = { key: crypto.randomUUID(), signature };
       }
@@ -111,16 +130,15 @@ export default function useCheckout() {
       setError(null);
       try {
         const result = await placeOrder({
-          addressId, paymentMethodId, note: cleanNote, idempotencyKey: attempt.current.key,
+          addressId, paymentMethodId, note: cleanNote, pointsToUse, idempotencyKey: attempt.current.key,
         });
-        setReceipt(result);
         return result;
       } catch (err) {
         setError(toCheckoutError(err));
       } finally {
         setSubmitting(false);
       }
-  }, [addressId, paymentMethodId, note, submitting]);
+  }, [addressId, paymentMethodId, note, pointsToUse, canSubmit]);
 
   const addAddress = useCallback(async (payload) => {
       const created = await createAddress(payload); // throws ApiError on failure; the dialog displays it
@@ -138,12 +156,12 @@ export default function useCheckout() {
     note, setNote,
     subtotal: cart?.selectedSubtotal?.amount ?? 0,
     voucherDiscount: cart?.voucherDiscount?.amount ?? 0,
-    shippingFee: SHIPPING_FEE,
-    total: Number(cart?.finalTotal?.amount ?? 0) + SHIPPING_FEE,
+    shippingFee, total, online, invalidAmount, validPoints, points, setPoints, maxPoints, balance,
     paymentMethods, paymentMethodId, setPaymentMethodId,
     voucher: cart?.voucher ?? null,
-    loading, submitting, error, receipt, vouchers, voucherBusy, selectVoucher,
-    canSubmit: !loading && !submitting && !voucherBusy && items.length > 0 && addressId != null && paymentMethodId != null,
+    loading, submitting, error, vouchers, voucherBusy, applyCode: updateVoucher,
+    selectVoucher: (id) => updateVoucher(id == null ? null : { walletEntitlementId: id }),
+    canSubmit,
     submit, reload,
     addAddress,
   };

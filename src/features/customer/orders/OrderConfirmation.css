@@ -10,6 +10,18 @@
     text-align: center;
 }
 
+.order-support { display: grid; gap: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.order-support p, .order-support h2 { margin: 0; }
+.order-support summary, .order-support a, .order-support button:not(.button) {
+    cursor: pointer; color: var(--color-brand-strong); font-weight: 600;
+}
+.order-support details div { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--color-border); }
+.order-support label { display: grid; gap: 6px; }
+.order-support select, .order-support textarea {
+    width: 100%; padding: 10px; border: 1px solid var(--color-border-strong);
+    border-radius: 8px; font: inherit; background: var(--color-surface);
+}
+
 .order-confirmation__card {
     border: 1px solid #e5e7eb;
     border-radius: 12px;

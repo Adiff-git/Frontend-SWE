@@ -1,0 +1,20 @@
+.points-wallet { display: grid; gap: 20px; color: var(--color-text); line-height: 1.5; }
+.points-wallet header, .points-wallet section {
+  padding: clamp(16px, 3vw, 28px); border-radius: 16px; border: 1px solid var(--color-border);
+}
+.points-wallet header { background: var(--color-surface-subtle); }
+.points-wallet h1, .points-wallet h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0; }
+.points-wallet header strong { display: block; margin: 12px 0 4px; font-size: 30px; color: var(--color-brand-strong); }
+.points-wallet p, .points-wallet time, .points-wallet small { color: var(--color-text-secondary); font-size: 14px; }
+.points-wallet ul { padding: 0; margin: 16px 0 0; }
+.points-wallet li { display: flex; justify-content: space-between; gap: 12px; padding: 16px 0; border-top: 1px solid var(--color-border); }
+.points-wallet li div { display: grid; gap: 4px; align-content: start; overflow-wrap: anywhere; }
+.points-wallet li div + div { text-align: right; flex-shrink: 0; }
+.points-wallet__credit { color: #13734c; }
+.points-wallet nav { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.points-wallet a, .points-wallet button { color: var(--color-brand-strong); font-weight: 600; cursor: pointer; }
+.points-wallet button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 540px) {
+  .points-wallet li { flex-direction: column; }
+  .points-wallet li div + div { text-align: left; }
+}

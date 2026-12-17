@@ -22,6 +22,10 @@ const codeMessages = {
   SESSION_RECOVERY_REQUIRED: 'Không xác định được kết quả làm mới phiên. Vui lòng đăng nhập lại.',
   CONTRACT_MISMATCH: 'Phản hồi máy chủ không khớp phiên bản API yêu cầu.',
   INSUFFICIENT_STOCK: 'Số lượng tồn kho không đủ.',
+  VOUCHER_CODE_INVALID: 'Mã giảm giá không hợp lệ hoặc đã hết hạn.',
+  VOUCHER_ALREADY_USED: 'Bạn đã sử dụng mã giảm giá này.',
+  VOUCHER_CODE_RATE_LIMITED: 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.',
+  VOUCHER_NOT_APPLICABLE: 'Mã giảm giá không áp dụng được cho giỏ hàng hiện tại.',
   VOUCHER_INAPPLICABLE: 'Mã giảm giá không áp dụng được cho giỏ hàng hiện tại.',
 };
 
@@ -57,4 +61,8 @@ export function mapApiError(error) {
   if (error?.message && error?.status !== undefined) return error.message;
   if (statusMessages[error?.status]) return statusMessages[error.status];
   return 'Có lỗi xảy ra. Vui lòng thử lại.';
+}
+
+export function formatVoucherError(error) {
+  return mapVoucherReason(error?.data?.reason) || mapApiError(error);
 }

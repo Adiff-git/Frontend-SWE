@@ -1,11 +1,6 @@
 import { api } from '../../../api/client.js';
 import { getProductDetail } from '../../../api/products.js';
 import { filterVariantsForProduct } from '../cart/cartMappers.js';
-import { highlights as mockHighlights } from '../../../mocks/product-detail.js';
-
-// TODO: No highlights endpoint exists; this is mock fallback data only.
-// (product.description is available from the API and is exposed as `description`.)
-const MOCK_HIGHLIGHTS = mockHighlights;
 
 const COLOR_KEYS = ['color', 'Color', 'colour', 'Colour'];
 const STATUS_LABELS = { IN_STOCK: 'Còn hàng', OUT_OF_STOCK: 'Hết hàng', INVENTORY_UNAVAILABLE: 'Hết hàng' };
@@ -132,6 +127,7 @@ export function toProductHeroView(product) {
     const { price, originalPrice, salePercentage } = readPrices(variant);
     return {
       variantId: String(variant?.id ?? ''),
+      specifications: toSpecificationsView(product, variant?.id),
       storage: readVariantLabel(variant, index),
       color: readColor(variant),
       price,
@@ -179,11 +175,6 @@ export function toProductHeroView(product) {
   };
 }
 
-export function toHighlightsView() {
-  return MOCK_HIGHLIGHTS.map((item) => ({ ...item }));
-}
-
-/** Specs for one variant (defaults to the first). Pass a variantId to follow the selected variant. */
 export function toSpecificationsView(product, variantId) {
   const variants = asArray(product?.variants);
   const variant = variants.find((item) => item?.id === variantId) ?? variants[0];
@@ -192,7 +183,7 @@ export function toSpecificationsView(product, variantId) {
     .map(([key, value]) => [toSpecLabel(key), stringifySpecValue(value)])
     .filter(([, text]) => text !== '');
 
-  return items.length ? [{ title: 'Thông số kỹ thuật', icon: 'chip', items }] : [];
+  return items;
 }
 
 /**
@@ -273,11 +264,9 @@ export function toProductDetailViewModel({ product, reviews, summary, similar, p
 
   return {
     product: productHero,
-    highlights: toHighlightsView(),
     description: product?.description ?? null,
     categoryName: product?.category?.name ?? null,
     brandName: product?.brand?.name ?? null,
-    specifications: toSpecificationsView(product),
     reviews: reviewsView.reviews,
     summary: reviewsView.summary,
     distribution: reviewsView.distribution,

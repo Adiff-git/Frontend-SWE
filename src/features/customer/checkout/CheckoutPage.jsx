@@ -7,6 +7,7 @@ import CheckoutSummary from "./CheckoutSummary.jsx";
 import CheckoutTrust from "./CheckoutTrust.jsx";
 import VoucherPicker from "./VoucherPicker.jsx";
 import useCheckout from "./useCheckout.js";
+import { paymentLink } from "./paymentLink.js";
 import "../storefront/StorefrontPage.css";
 import "./CheckoutPage.css";
 
@@ -27,7 +28,12 @@ export default function CheckoutPage() {
 
   async function handleConfirm() {
     const receipt = await checkout.submit(); // undefined on failure
-    if (receipt) {
+    if (receipt?.paymentId) {
+      // Leave a resumable status page in browser history before going off-site.
+      navigate(`/checkout/payments/${receipt.paymentId}`, { replace: true });
+      const url = paymentLink(receipt);
+      if (url) window.location.assign(url);
+    } else if (receipt?.order) {
       // skippedItems only exists on this receipt, so pass it along in router state
       navigate(`/orders/${receipt.order.id}/confirmation`, { state: { receipt }, replace: true });
     }
@@ -65,6 +71,7 @@ export default function CheckoutPage() {
               onAddAddress={() => setAddressDialogOpen(true)}
           />
           <CheckoutPayment
+            checkout={checkout}
             methods={checkout.paymentMethods}
             selectedId={checkout.paymentMethodId}
             onSelect={checkout.setPaymentMethodId}
@@ -74,9 +81,10 @@ export default function CheckoutPage() {
         <div className="checkout-page__aside">
           <VoucherPicker
             vouchers={checkout.vouchers}
-            selectedId={checkout.voucher?.walletEntitlementId ?? null}
+            selected={checkout.voucher}
             clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
             busy={checkout.voucherBusy || checkout.submitting}
+            onApplyCode={checkout.applyCode}
             onSelect={checkout.selectVoucher}
           />
           <CheckoutSummary
@@ -85,6 +93,9 @@ export default function CheckoutPage() {
             voucherDiscount={checkout.voucherDiscount}
             shippingFee={checkout.shippingFee}
             total={checkout.total}
+            points={checkout.validPoints ? Number(checkout.points) : 0}
+            online={checkout.online}
+            invalidAmount={checkout.invalidAmount}
             submitting={checkout.submitting}
             disabled={!checkout.canSubmit}
             onConfirm={handleConfirm}

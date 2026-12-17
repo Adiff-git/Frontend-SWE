@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { listPaymentMethods } from "../checkout/checkoutApi.js";
-import { cancelOrder } from "./ordersApi.js";
+import OrderAftercare from "./OrderAftercare";
 import { money, orderDate, statusLabels } from "./orderDisplay.js";
-import Dialog from "../../../components/Dialog";
-import Button from "../../../components/Button";
 import { Link } from "react-router-dom";
 import { formatVariantDescription } from "../products/productUtils.js";
 import "../storefront/StorefrontPage.css";
@@ -22,33 +20,6 @@ const SKIP_REASONS = {
   INVENTORY_UNAVAILABLE: "hết hàng",
   INSUFFICIENT_STOCK: "không đủ hàng trong kho",
 };
-
-function CancelOrder({ order }) {
-  const [open, setOpen] = useState(false);
-  const client = useQueryClient();
-  const mutation = useMutation({
-    mutationFn: () => cancelOrder(order.id),
-    onSettled: async () => {
-      setOpen(false);
-      await client.invalidateQueries({ queryKey: ["orders"] });
-    },
-  });
-
-  if (!["PENDING", "CONFIRMED"].includes(order.status)) return null;
-  return <>
-    <Button variant="secondary" disabled={mutation.isPending} onClick={() => setOpen(true)}>Hủy đơn hàng</Button>
-    {mutation.isError && <p role="alert">{mutation.error.status === 409
-      ? "Không thể hủy đơn hàng ở trạng thái hiện tại."
-      : "Không thể hủy đơn hàng. Vui lòng thử lại."}</p>}
-    <Dialog open={open} title={`Hủy đơn hàng ${order.orderNumber}?`}
-      onClose={() => setOpen(false)} dismissible={!mutation.isPending}>
-      <div className="order-confirmation__actions">
-        <Button disabled={mutation.isPending} variant="secondary" onClick={() => setOpen(false)}>Giữ đơn hàng</Button>
-        <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>Xác nhận hủy</Button>
-      </div>
-    </Dialog>
-  </>;
-}
 
 export default function OrderConfirmation({ order, skippedItems, detail }) {
   const pendingPreview = import.meta.env.DEV && order.status === "PENDING";
@@ -83,7 +54,7 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
         <p>Mã đơn hàng: <strong>{order.orderNumber}</strong></p>
         <p>Đặt ngày {orderDate(order.placedAt)} · {statusLabels[order.status]}</p>
         {order.cancellationReason && <p>Lý do hủy: {order.cancellationReason}</p>}
-        {method && <p>{method.name}</p>}
+        {(method || order.payment) && <p>{method?.name ?? order.payment.method}</p>}
       </header>
 
       {skippedItems.length > 0 && <p className="order-confirmation__warning" role="status">
@@ -125,14 +96,18 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
             <dt>Voucher {order.voucher?.code}</dt><dd>-{money(order.voucherDiscount.amount)}</dd>
           </div>}
           <div className="order-confirmation__grand"><dt>Tổng thanh toán</dt><dd>{money(order.payableTotal.amount)}</dd></div>
+          {order.payment && <>
+            {order.payment.pointsUsedVnd > 0 && <div><dt>Điểm đã dùng</dt><dd>{money(order.payment.pointsUsedVnd)}</dd></div>}
+            <div><dt>{({ PAID: "Đã thanh toán", UNPAID: "Chưa thanh toán", VOID: "Đã hủy", REFUNDED: "Đã hoàn vào ví điểm" })[order.payment.status]} ({order.payment.method})</dt>
+              <dd>{money(order.payment.amountVnd)}</dd></div>
+          </>}
         </dl>
       </section>
 
+      {detail && <OrderAftercare order={order} method={method} />}
       <div className="order-confirmation__actions">
-        {detail ? <>
-          <Link to="/profile/orders">Đơn hàng của tôi</Link>
-          <CancelOrder order={order} />
-        </> : <Link to={`/orders/${order.id}`}>Xem đơn hàng</Link>}
+        {detail ? <Link to="/profile/orders">Đơn hàng của tôi</Link>
+          : <Link to={`/orders/${order.id}`}>Xem đơn hàng</Link>}
         <Link to="/">Tiếp tục mua sắm</Link>
       </div>
     </div>

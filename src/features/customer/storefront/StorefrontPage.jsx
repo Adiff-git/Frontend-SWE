@@ -1,7 +1,7 @@
 import { brandOptions } from "../category/brandOptions";
 import { storefrontCategories } from "./categoryOptions";
 import { discoveryOptions } from "./discoveryOptions";
-import { heroSlides } from "../../../mocks/storefront";
+import ProductCard from "../products/ProductCard.jsx";
 import { useEffect, useState } from "react";
 import useAddToCart from "../cart/useAddToCart.js";
 import useStorefront from "./useStorefront";
@@ -33,7 +33,7 @@ export default function StorefrontPage() {
 
   const browsing = Boolean(filters.all || filters.q || filters.categoryId || filters.brandId);
   const { categoryId, brandId, q, sort } = filters;
-  const { results, categories } = useStorefront(
+  const { results, categories, homepage } = useStorefront(
     browsing ? { categoryId, brandId, q, sort, page } : null
   );
   const { data, isPending, isError, refetch } = results;
@@ -50,7 +50,7 @@ export default function StorefrontPage() {
   return (
     <div className="storefront" data-node-id="3:9206">
       <div className="storefront__content">
-        <HeroSection slides={heroSlides} products={data?.products} onAddToCart={addToCart} />
+        <HeroSection slides={homepage.data?.banners} />
         {categories.isError ? (
           <button className="text-link" onClick={() => categories.refetch()}>Tải lại danh mục</button>
         ) : options.length > 0 && (
@@ -59,6 +59,21 @@ export default function StorefrontPage() {
             onShowAll={() => show({ all: true })} />
         )}
         {cartMessage && <p className="storefront__cart-message" role="status">{cartMessage}</p>}
+        {homepage.data?.featuredProducts.length > 0 && (
+          <section className="featured" aria-labelledby="promoted-title">
+            <div className="featured__heading">
+              <h2 className="featured__title" id="promoted-title">Sản phẩm nôi bật</h2>
+            </div>
+            <div className="product-grid">
+              {homepage.data.featuredProducts.map(product => (
+                <ProductCard key={product.id} product={product}
+                  added={addedProducts.includes(product.id)}
+                  adding={addingProductId === product.id}
+                  onAddToCart={addToCart} />
+              ))}
+            </div>
+          </section>
+        )}
         <FeaturedProducts
           loading={isPending}
           error={isError}

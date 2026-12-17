@@ -75,6 +75,7 @@ export default function CartPage() {
             isError={wallet.isError}
             hasNextPage={wallet.hasNextPage}
             isFetchingNextPage={wallet.isFetchingNextPage}
+            onApplyCode={cart.applyVoucher}
             onApply={(payload) => run(cart.applyVoucher, payload)}
             onRemove={() => run(cart.removeVoucher)}
             onLoadMore={() => wallet.fetchNextPage()}

@@ -1,3 +1,5 @@
+import VoucherCodeInput from '../../../components/VoucherCodeInput.jsx';
+import { formatVoucherError } from './cartReasons.js';
 import './VoucherPicker.css';
 
 export default function VoucherPicker({
@@ -9,6 +11,7 @@ export default function VoucherPicker({
   isError = false,
   hasNextPage = false,
   isFetchingNextPage = false,
+  onApplyCode,
   onApply,
   onRemove,
   onLoadMore,
@@ -23,6 +26,7 @@ export default function VoucherPicker({
           </button>
         )}
       </div>
+      <VoucherCodeInput busy={busy} onApply={onApplyCode} formatError={formatVoucherError} />
       {clearedReason && <p className="voucher-picker__reason">{clearedReason}</p>}
       {isLoading && <p>Đang tải mã giảm giá...</p>}
       {isError && <p>Không tải được danh sách mã giảm giá.</p>}

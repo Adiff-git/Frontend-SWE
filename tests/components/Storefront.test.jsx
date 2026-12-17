@@ -13,6 +13,7 @@ vi.mock("../../src/features/customer/cart/useAddToCart", () => ({
 }));
 
 const feed = vi.fn();
+const homepage = vi.fn();
 const catalog = vi.fn();
 const customer = { status: "authenticated", user: { id: "customer" }, generation: 1 };
 const results = (name) => ({ items: [{
@@ -34,13 +35,50 @@ function mount() {
 
 beforeEach(() => {
   feed.mockReset();
+  homepage.mockReset().mockResolvedValue({ banners: [], featuredProducts: [] });
   catalog.mockReset().mockResolvedValue({ items: [], totalPages: 0 });
   api.get.mockReset().mockImplementation((path, params, options) => {
+    if (path === "/api/homepage") return homepage(options);
     if (path === "/api/categories") return Promise.resolve([{ id: "cat", name: "Máy ảnh", parentCategoryId: null }]);
     if (path === "/api/products") return catalog(params, options);
     return feed(path, params, options);
   });
   useAuth.mockReturnValue({ status: "guest", generation: 0 });
+});
+
+it("renders public banners and curated cards independently of recommendations", async () => {
+  homepage.mockResolvedValue({
+    banners: [
+      { title: "Laptop sale", imageUrl: "/sale.png", linkPath: "/products" },
+      { title: "New arrivals", subtitle: "This week", imageUrl: "/new.png", linkPath: "/products/product" },
+      { title: "Coming soon", imageUrl: "/soon.png" },
+      { title: "External", imageUrl: "/external.png", linkPath: "//example.com" },
+    ],
+    featuredProducts: results("Featured laptop").items,
+  });
+  feed.mockResolvedValue({ items: [] });
+  mount();
+  await screen.findByRole("heading", { name: "Laptop sale" });
+  expect(homepage).toHaveBeenCalledWith(expect.objectContaining({ auth: false }));
+  expect(screen.getByRole("link", { name: "Xem chi tiết" })).toHaveAttribute("href", "/products");
+  fireEvent.click(screen.getByRole("button", { name: /Xem banner 2/ }));
+  expect(screen.getByText("This week")).toBeInTheDocument();
+  expect(screen.getByRole("presentation")).toHaveAttribute("src", "/new.png");
+  expect(screen.getByRole("link", { name: "Xem chi tiết" })).toHaveAttribute("href", "/products/product");
+  for (const index of [3, 4]) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`Xem banner ${index}`) }));
+    expect(screen.getByRole("button", { name: "Xem chi tiết" })).toBeDisabled();
+  }
+  expect(screen.getByRole("link", { name: /Featured laptop/ })).toHaveAttribute("href", "/products/product");
+});
+
+it("keeps recommendations available if homepage content fails", async () => {
+  homepage.mockRejectedValue(new Error("Unavailable"));
+  feed.mockResolvedValue(results("Recommended laptop"));
+  mount();
+  await screen.findByText("Recommended laptop");
+  expect(screen.queryByRole("region", { name: "Tin nổi bật" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Sản phẩm nổi bật" })).toBeNull();
 });
 
 it("loads public cards and distinguishes filtered results from an empty feed", async () => {
@@ -128,6 +166,7 @@ it("returns to recommendations after catalog failure", async () => {
 it("shows live child categories and all artifact brands without requesting details", async () => {
   feed.mockResolvedValue(results("Recommended"));
   api.get.mockImplementation((path, params, options) => {
+    if (path === "/api/homepage") return homepage(options);
     if (path === "/api/categories") return Promise.resolve([
       { id: "root", name: "Electronics", parentCategoryId: null },
       { id: "31549723-c1a2-56a6-a1a1-64da36e16f65", name: "Máy tính xách tay", parentCategoryId: "root" },
@@ -141,7 +180,7 @@ it("shows live child categories and all artifact brands without requesting detai
   expect(await screen.findByRole("button", { name: "Máy tính xách tay" })).toBeInTheDocument();
   expect(screen.queryByText(/Electronics/)).toBeNull();
   expect(screen.getAllByRole("option")).toHaveLength(26);
-  expect(api.get.mock.calls.map(([path]) => path)).toEqual(["/api/recommendations", "/api/categories"]);
+  expect(api.get.mock.calls.map(([path]) => path)).toEqual(["/api/recommendations", "/api/homepage", "/api/categories"]);
   fireEvent.click(screen.getByRole("button", { name: "Apple" }));
   expect(catalog.mock.lastCall[0].brandId).toBe("2672986e-5795-5950-87ad-8dc8391c546e");
 });
