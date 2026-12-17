@@ -29,9 +29,24 @@ test('getSafeReturnDestination prevents auth redirect loops and unavailable admi
   assert.equal(getSafeReturnDestination('/signup/verify'), '/');
   assert.equal(getSafeReturnDestination('/login/forget'), '/');
   assert.equal(getSafeReturnDestination('/login/reset'), '/');
+  assert.equal(getSafeReturnDestination('/forgot-password'), '/');
+  assert.equal(getSafeReturnDestination('/reset-password?token=secret'), '/');
+  assert.equal(getSafeReturnDestination('/register'), '/');
+  assert.equal(getSafeReturnDestination('/register/verify'), '/');
   assert.equal(getSafeReturnDestination('/admin'), '/');
   assert.equal(getSafeReturnDestination('/admin/products/123'), '/');
   assert.equal(getSafeReturnDestination({ pathname: '/admin/orders' }), '/');
+  assert.equal(getSafeReturnDestination('/admin/orders?page=2#top', null, { allowAdmin: true }), '/admin/orders?page=2#top');
+  assert.equal(getSafeReturnDestination('/admin/../login', null, { allowAdmin: true }), '/');
+  assert.equal(getSafeReturnDestination('/admin/orders', null, { allowAdmin: false }), '/');
+  assert.equal(getSafeReturnDestination('/foo/..//evil.com'), '/');
+  assert.equal(getSafeReturnDestination('/.///evil.com'), '/');
+  assert.equal(getSafeReturnDestination('/%2f/evil.com'), '/');
+  assert.equal(getSafeReturnDestination('/Admin/orders'), '/');
+  assert.equal(getSafeReturnDestination('/%61dmin/orders'), '/');
+  assert.equal(getSafeReturnDestination('/foo/%2e%2e/admin'), '/');
+  assert.equal(getSafeReturnDestination('/Login'), '/');
+  assert.equal(getSafeReturnDestination('/%6cogin'), '/');
 });
 
 test('tokens generation increments on clear and nextGeneration', () => {

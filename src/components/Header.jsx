@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
+import { isLiveAdminEnabled } from '../features/customer/auth/navigation';
 import useLogoutConfirmation from '../features/customer/account/useLogoutConfirmation';
 import logo from '../assets/auth/logo.png';
 import search from '../assets/auth/search.svg';
@@ -16,7 +17,7 @@ export default function Header({ cartCount = 0 }) {
   const searchQuery = location.pathname === '/products'
     ? new URLSearchParams(location.search).get('q')?.trim() ?? ''
     : '';
-  const { user, status, retryBootstrap } = useAuth();
+  const { user, status, error, retryBootstrap } = useAuth();
   const { requestLogout } = useLogoutConfirmation();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [failedImageUrl, setFailedImageUrl] = useState(null);
@@ -120,21 +121,27 @@ export default function Header({ cartCount = 0 }) {
 
         {status === 'error' && (
           <div className="header__account header__account--error">
-            <button
-              type="button"
-              className="header__account-btn"
-              onClick={retryBootstrap}
-              title="Không thể tải phiên. Bấm để thử lại."
-            >
-              Thử lại
-            </button>
+            {error?.status === 403 && isLiveAdminEnabled() ? (
+              <Link className="header__account-btn" to="/admin">
+                Quản trị
+              </Link>
+            ) : error?.status !== 403 && error?.code !== 'SESSION_RECOVERY_REQUIRED' ? (
+              <button
+                type="button"
+                className="header__account-btn"
+                onClick={retryBootstrap}
+                title="Không thể tải phiên. Bấm để thử lại."
+              >
+                Thử lại
+              </button>
+            ) : null}
             <button
               type="button"
               className="header__account-btn header__account-btn--logout"
               onClick={handleLogout}
-              title="Đăng xuất"
+              title={error?.code === 'SESSION_RECOVERY_REQUIRED' ? 'Đăng nhập lại' : 'Đăng xuất'}
             >
-              Đăng xuất
+              {error?.code === 'SESSION_RECOVERY_REQUIRED' ? 'Đăng nhập lại' : 'Đăng xuất'}
             </button>
           </div>
         )}
@@ -205,6 +212,15 @@ export default function Header({ cartCount = 0 }) {
                 >
                   Sổ địa chỉ nhận hàng
                 </Link>
+                {Array.isArray(user?.roles) && user.roles.includes('ROLE_ADMIN') && isLiveAdminEnabled() && (
+                  <Link
+                    to="/admin"
+                    className="header__dropdown-item"
+                    onClick={() => setDropdownOpen(false)}
+                  >
+                    Trang quản trị
+                  </Link>
+                )}
                 <div className="header__dropdown-divider" />
                 <button
                   type="button"

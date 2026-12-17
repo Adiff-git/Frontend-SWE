@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { createMockApiMiddleware, resetMockDb } from '../dev/mockApiPlugin.js';
-import { register, confirmRegistration, login, getCurrentUser } from '../src/api/auth.js';
-import { api, refreshSession, setSessionExpiredHandler } from '../src/api/client.js';
+import { createMockApiMiddleware, MOCK_RESET_TOKEN, resetMockDb } from '../dev/mockApiPlugin.js';
+import { register, confirmRegistration, login, getCurrentUser, requestPasswordReset, resetPassword, deactivateAccount } from '../src/api/auth.js';
+import { api, refreshSession, setSessionExpiredHandler, subscribeSessionRecovery, getRecoveryGeneration } from '../src/api/client.js';
 import { tokens } from '../src/api/tokenStore.js';
 import { createEmailChallenge, confirmEmailChallenge, reauthenticate, exchangeGoogleCode, startGoogleAttempt } from '../src/api/identity.js';
 import { uploadImageBytes } from '../src/api/media.js';
@@ -169,4 +169,94 @@ test('PKCE creates an S256 challenge from its random verifier', async () => {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const expected = btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   assert.equal(challenge, expected);
+});
+
+test('password reset and account deactivation follow V50 API contracts and session revocation rules', async () => {
+  resetSession(); resetMockDb();
+  const middleware = createMockApiMiddleware();
+  const server = http.createServer((req, res) => middleware(req, res, () => { res.statusCode = 404; res.end(); }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const original = globalThis.fetch;
+  globalThis.fetch = (url, options) => original(new URL(new URL(url).pathname, base), options);
+  try {
+    // 1. Login and confirm active session
+    await login('tuananh@chamtech.vn', 'password123');
+    const oldRefresh = tokens.getRefresh();
+
+    // 2. Request password reset (always 202, even for unknown email)
+    await requestPasswordReset('unknown@example.com');
+    await requestPasswordReset('tuananh@chamtech.vn');
+
+    // 3. Weak password fails with 400 and does NOT consume reset token
+    await assert.rejects(resetPassword(MOCK_RESET_TOKEN, 'short'), { status: 400 });
+
+    // 4. Valid password reset returns 204, revokes existing sessions, and consumes token
+    await resetPassword(MOCK_RESET_TOKEN, 'newPassword123');
+    await assert.rejects(resetPassword(MOCK_RESET_TOKEN, 'anotherPassword123'), { status: 422, code: 'RESET_TOKEN_INVALID' });
+    const oldRefreshRes = await original(`${base}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: oldRefresh }),
+    });
+    assert.equal(oldRefreshRes.status, 401);
+
+    // 5. Login with new password works; deactivate rejects wrong password and succeeds with right password
+    await login('tuananh@chamtech.vn', 'newPassword123');
+    const preDeactivateRefresh = tokens.getRefresh();
+    await assert.rejects(deactivateAccount('wrongPassword'), { status: 400 });
+    await deactivateAccount('newPassword123');
+    const afterDeactivateRes = await original(`${base}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: preDeactivateRefresh }),
+    });
+    assert.equal(afterDeactivateRes.status, 401);
+
+    // 6. Signing back in with right password reactivates the account
+    const reactivated = await login('tuananh@chamtech.vn', 'newPassword123');
+    assert.equal(reactivated.committed, true);
+  } finally {
+    globalThis.fetch = original;
+    tokens.clear();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('tab-only rotation and repeated clear preserve the remembered account without adopting it', () => {
+  resetSession();
+  tokens.setRefresh('private', false);
+  tokens.setSessionMarker('private-marker', false);
+  localStorage.setItem('refreshToken', 'other');
+  localStorage.setItem('authSessionMarker', 'other-marker');
+  tokens.setRefresh('rotated');
+  assert.equal(tokens.getRefresh(), 'rotated');
+  assert.equal(tokens.isRemembered(), false);
+  tokens.clear();
+  tokens.clear();
+  assert.equal(tokens.hasSession(), false);
+  assert.equal(tokens.getSessionMarker(), null);
+  assert.equal(localStorage.getItem('refreshToken'), 'other');
+  assert.equal(localStorage.getItem('authSessionMarker'), 'other-marker');
+  tokens.setRefresh('new', true);
+  assert.equal(tokens.getRefresh(), 'new');
+});
+
+test('a failed proactive refresh publishes recovery for the active session', async () => {
+  resetSession();
+  tokens.setRefresh('refresh', false);
+  tokens.setAccess('expiring');
+  tokens.setAccessExpiresAt(Date.now() + 1000);
+  const original = globalThis.fetch;
+  const events = [];
+  const unsubscribe = subscribeSessionRecovery(() => events.push(getRecoveryGeneration()));
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  try {
+    await assert.rejects(deactivateAccount('test'), { code: 'SESSION_RECOVERY_REQUIRED' });
+    assert.deepEqual(events, [tokens.getGeneration()]);
+  } finally {
+    globalThis.fetch = original;
+    unsubscribe();
+    tokens.clear();
+  }
 });

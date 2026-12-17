@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Dialog from '../../../components/Dialog';
 import Button from '../../../components/Button';
 import { validateAddress } from './addressValidation';
@@ -12,6 +12,7 @@ function AddressForm({ initialData, onSubmit, onClose, isPending }) {
   }));
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState(null);
+  const submittingRef = useRef(false);
 
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -27,12 +28,14 @@ function AddressForm({ initialData, onSubmit, onClose, isPending }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isPending || submittingRef.current) return;
     const validationErrors = validateAddress(form);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
 
+    submittingRef.current = true;
     setServerError(null);
     try {
       await onSubmit({
@@ -48,7 +51,11 @@ function AddressForm({ initialData, onSubmit, onClose, isPending }) {
         fieldErrors && typeof fieldErrors === 'object' && Object.keys(fieldErrors).length > 0;
 
       if (hasFieldErrors) {
-        setErrors(fieldErrors);
+        const normalized = {};
+        for (const [key, val] of Object.entries(fieldErrors)) {
+          normalized[key] = Array.isArray(val) ? val[0] : val;
+        }
+        setErrors(normalized);
         setServerError(err?.message || 'Vui lòng kiểm tra lại thông tin không hợp lệ.');
       } else if (err?.status === 403) {
         setServerError('Tài khoản không có quyền quản lý địa chỉ nhận hàng.');
@@ -61,6 +68,8 @@ function AddressForm({ initialData, onSubmit, onClose, isPending }) {
           err?.message || 'Không thể lưu địa chỉ. Vui lòng kiểm tra kết nối mạng và thử lại.',
         );
       }
+    } finally {
+      submittingRef.current = false;
     }
   };
 
@@ -160,7 +169,7 @@ function AddressForm({ initialData, onSubmit, onClose, isPending }) {
       <div className="address-form-dialog__actions">
         <Button
           type="button"
-          variant="secondary"
+          emphasis="outline"
           onClick={onClose}
           disabled={isPending}
         >

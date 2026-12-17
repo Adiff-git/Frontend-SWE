@@ -1,6 +1,6 @@
 import { api, ApiError } from './client.js';
-export const createImageUpload = (contentType) => api.post('/api/image-uploads', { contentType }, { autoRefresh: false });
-export const completeImageUpload = (id) => api.post(`/api/image-uploads/${encodeURIComponent(id)}/complete`, undefined, { autoRefresh: false });
+export const createImageUpload = (contentType) => api.post('/api/image-uploads', { contentType });
+export const completeImageUpload = (id) => api.post(`/api/image-uploads/${encodeURIComponent(id)}/complete`, undefined);
 export const getImageDownloadUrl = (id) => api.get(`/api/image-uploads/${encodeURIComponent(id)}/download-url`);
 
 export async function uploadImageBytes(uploadUrl, file) {

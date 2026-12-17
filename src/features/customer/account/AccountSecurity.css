@@ -8,6 +8,12 @@
 }
 .account-security h2 { margin: 0; font-family: var(--font-family-heading); }
 .account-security p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
-.account-security__fields { display: grid; gap: var(--space-16); margin: 0; padding: var(--space-16); border: 1px solid var(--color-border); min-width: 0; }
+.account-security__fields { display: grid; gap: var(--space-16); margin: 0; padding: var(--space-16); border: 1px solid var(--color-border); border-radius: var(--radius-8); min-width: 0; }
 .account-security__fields legend { padding: 0 var(--space-2); font-weight: 600; }
+.account-security__fields--danger { border-color: var(--color-error); }
+.account-security__fields--danger legend { color: var(--color-error); }
 .account-security__notice { color: var(--color-text-secondary); }
+.account-security__dialog-form { display: grid; gap: var(--space-16); }
+.account-security__dialog-form p { margin: 0; line-height: 1.6; color: var(--color-text-secondary); }
+.account-security__dialog-error { margin: 0; color: var(--color-error); font-size: var(--font-size-13); font-weight: var(--font-weight-medium); }
+.account-security__dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-12); flex-wrap: wrap; }

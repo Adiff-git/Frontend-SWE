@@ -1,11 +1,9 @@
 import { BASE_URL, ApiError, assertSession, refreshSession } from '../../../api/client.js';
-import { commitSession } from '../../../api/auth.js';
 import { tokens } from '../../../api/tokenStore.js';
 import { exchangeGoogleCode, startGoogleAttempt } from '../../../api/identity.js';
 import { getSafeReturnDestination } from './navigation.js';
 
 const FLOW_KEY = 'googleFlow';
-let exchangeFlight;
 let returnedProof = null;
 
 export function takeGoogleProof() {
@@ -33,7 +31,6 @@ export async function createPkce() {
 }
 
 export async function beginGoogle({ mode = 'LOGIN', operation, recentAuthProof, destination = '/', remember = false, context } = {}) {
-  exchangeFlight = null;
   if (!navigator.locks?.request) {
     throw new ApiError(400, 'Trình duyệt cần hỗ trợ Web Locks để phối hợp đăng nhập Google giữa các tab. Vui lòng dùng trình duyệt khác hoặc đăng nhập bằng mật khẩu.');
   }
@@ -64,33 +61,29 @@ export async function beginGoogle({ mode = 'LOGIN', operation, recentAuthProof, 
   });
 }
 
-export function finishGoogle(callback) {
-  if (exchangeFlight) return exchangeFlight;
-  exchangeFlight = (async () => {
-    let flow;
-    try { flow = JSON.parse(sessionStorage.getItem(FLOW_KEY)); } catch { /* Invalid redirect context. */ }
-    sessionStorage.removeItem(FLOW_KEY);
-    if (!flow || !['LOGIN', 'LINK', 'REAUTH'].includes(flow.mode) || !/^[A-Za-z0-9_-]{43}$/.test(callback?.code || '') || callback.failed || !(Date.parse(flow.expiresAt) > Date.now())) {
-      throw new ApiError(400, 'Lượt đăng nhập Google không còn hợp lệ. Vui lòng bắt đầu lại.');
+export async function finishGoogle(callback) {
+  let flow;
+  try { flow = JSON.parse(sessionStorage.getItem(FLOW_KEY)); } catch { /* Invalid redirect context. */ }
+  sessionStorage.removeItem(FLOW_KEY);
+  if (!flow || !['LOGIN', 'LINK', 'REAUTH'].includes(flow.mode) || !/^[A-Za-z0-9_-]{43}$/.test(callback?.code || '') || callback.failed || !(Date.parse(flow.expiresAt) > Date.now())) {
+    throw new ApiError(400, 'Lượt đăng nhập Google không còn hợp lệ. Vui lòng bắt đầu lại.');
+  }
+  const generation = flow.mode === 'LOGIN' ? tokens.nextGeneration() : tokens.getGeneration();
+  if (flow.mode !== 'LOGIN') {
+    if (!flow.sessionMarker || flow.sessionMarker !== tokens.getSessionMarker() || !tokens.hasSession()) {
+      throw new ApiError(409, 'Phiên xác thực đã thay đổi. Vui lòng bắt đầu lại.');
     }
-    const generation = flow.mode === 'LOGIN' ? tokens.nextGeneration() : tokens.getGeneration();
-    if (flow.mode !== 'LOGIN') {
-      if (!flow.sessionMarker || flow.sessionMarker !== tokens.getSessionMarker() || !tokens.hasSession()) {
-        throw new ApiError(409, 'Phiên xác thực đã thay đổi. Vui lòng bắt đầu lại.');
-      }
-      if (!tokens.getAccess()) await refreshSession();
-      assertSession(generation);
-    }
-    const response = await exchangeGoogleCode(callback.code, flow.verifier, flow.mode);
+    if (!tokens.getAccess()) await refreshSession();
     assertSession(generation);
-    if (flow.mode === 'LOGIN') {
-      return { session: commitSession(response, flow.remember, generation), destination: getSafeReturnDestination(flow.destination) };
-    }
-    if (flow.mode === 'REAUTH') {
-      if (!response.data?.recentAuthProof || !(Date.parse(response.data.expiresAt) > Date.now())) throw new ApiError(502, 'Không nhận được bằng chứng xác thực hợp lệ.');
-      returnedProof = { ...response.data, operation: flow.operation, sessionMarker: flow.sessionMarker, context: flow.context };
-    }
-    return { destination: '/profile/info' };
-  })();
-  return exchangeFlight;
+  }
+  const response = await exchangeGoogleCode(callback.code, flow.verifier, flow.mode);
+  assertSession(generation);
+  if (flow.mode === 'LOGIN') {
+    return { login: { response, remember: flow.remember, generation }, destination: getSafeReturnDestination(flow.destination) };
+  }
+  if (flow.mode === 'REAUTH') {
+    if (!response.data?.recentAuthProof || !(Date.parse(response.data.expiresAt) > Date.now())) throw new ApiError(502, 'Không nhận được bằng chứng xác thực hợp lệ.');
+    returnedProof = { ...response.data, operation: flow.operation, sessionMarker: flow.sessionMarker, context: flow.context };
+  }
+  return { destination: '/profile/info' };
 }

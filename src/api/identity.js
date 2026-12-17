@@ -1,6 +1,6 @@
 import { api } from './client.js';
 const singleUse = { autoRefresh: false };
-export const createEmailChallenge = (purpose, destination) => api.post('/api/me/email-verification-challenges', { purpose, destination }, singleUse);
+export const createEmailChallenge = (purpose, destination) => api.post('/api/me/email-verification-challenges', { purpose, destination });
 export const getEmailChallenge = (id) => api.get(`/api/me/email-verification-challenges/${encodeURIComponent(id)}`);
 export const confirmEmailChallenge = (id, code, recentAuthProof) => api.post(`/api/me/email-verification-challenges/${encodeURIComponent(id)}/confirm`, {
   code, ...(recentAuthProof && { recentAuthProof }),
