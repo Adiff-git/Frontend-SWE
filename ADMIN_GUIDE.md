@@ -2,10 +2,10 @@
 
 > **Mục đích tài liệu:** Cẩm nang kỹ thuật toàn diện giúp một frontend developer mới hiểu sâu kiến trúc, luồng dữ liệu, tích hợp API, cách chạy, kiểm thử, debug và các vấn đề tồn đọng của toàn bộ phân hệ **Admin** trong `Frontend-SWE`, đủ để độc lập tiếp quản và phát triển tiếp.
 >
-> **Phạm vi & thời điểm đối chiếu codebase:** 2026-12-16
-> - **Frontend repo (`Frontend-SWE`):** nhánh `admin` (commit gốc `59a383c` + các bản vá tích hợp `Backend-SWE` `main` `61daa0c` trên working tree; đã kiểm chứng 75/75 unit tests, ESLint, Vite production build và 9/9 luồng E2E trình duyệt trên Chrome thật).
+> **Phạm vi & thời điểm đối chiếu codebase:** 2026-12-17
+> - **Frontend** `feature/auth-ui` tại `d0a15da`. Bộ kiểm tra gần nhất đạt 104/104 test Node và 50/50 test Vitest (15 file). Lint và production build đạt. Vite cảnh báo có chunk lớn hơn 500 kB.
 > - **Backend repo (`Backend-SWE`):** nhánh `main` (`61daa0c` — đã merge PR #40 từ `draft/version-1`, bao gồm PR #37 `feature/order-payments`, PR #38 `feat/pa4-missing-functionalities` và `ffb8329` V55 demo bootstrap; Flyway migrations `V1–V42`, `V44–V55`).
-> - Tài liệu này tổng hợp từ **source code thực tế** và đối chiếu với các báo cáo review trước đó (`tasks/admin-live-integration/review.md`, `tasks/admin-refinement/review.md`, `tasks/admin-refinement/independent-review.md`, `tasks/admin-refinement/backend-issues.md`).
+> - **Cách đọc kết quả** Các ghi nhận Live API và Chrome trong bảng dưới đây thuộc đợt kiểm thử trước. Vòng review này đối chiếu mã nguồn, migration và test của backend, chưa chạy lại Java, OAuth thật hay E2E trình duyệt. Xem mục 6.5 và 7.2.
 
 ---
 
@@ -193,41 +193,16 @@ Frontend-SWE/
 - **Nó làm gì:**
   - `parseJsonLossless(text)` duyệt JSON thủ công, giữ nguyên token số vượt 53-bit dưới dạng chuỗi và đánh dấu key bằng symbol `EXACT_NUMBER_KEYS`; riêng object `technicalSpecifications` được hydrate thành thực thể `ExactJsonNumber`.
   - `stringifyJsonLossless(value)` xuất `ExactJsonNumber` trực tiếp thành số JSON thô (không bọc dấu ngoặc kép) để backend Jackson parse thành `BigInteger`/`BigDecimal`.
-  - `request(...)` tự gắn `Authorization: Bearer <accessToken>`, tự refresh một lần khi gặp `401` (khóa song song qua `navigator.locks.request('auth-refresh', ...)` và dedupe bằng `refreshFlight`).
+  - Khi còn phiên, client làm mới access token trước khi gửi nếu còn tối đa 30 giây. Với `autoRefresh: false`, client cũng làm mới trước khi gửi nếu thiếu access token. Cờ này ngăn gửi lại thao tác sau `401`. Các request cho phép retry có thể làm mới và gửi lại một lần. `refreshFlight` gộp yêu cầu cùng phiên, Web Locks điều phối giữa các tab nếu trình duyệt hỗ trợ.
   - **Session generation fence (`assertSession(generation)`):** Mỗi lần login/logout/external-tab-logout đều tăng `currentGeneration`. Mọi response đến muộn từ phiên cũ sẽ bị chặn với `409 SESSION_CHANGED`, ngăn rò rỉ dữ liệu giữa các tài khoản.
-  - **Uncertain refresh guard:** Nếu `POST /api/auth/refresh` gặp lỗi mạng (`status === 0`) hoặc `5xx`, không biết server đã tiêu thụ refresh token hay chưa → đánh dấu `uncertainGeneration = generation` và từ chối các lệnh tiếp theo bằng `409 SESSION_RECOVERY_REQUIRED` để buộc đăng nhập lại an toàn.
-- **Tương tác:** Toàn bộ `src/api/admin*.js`, `src/api/auth.js`, `src/api/media.js` đều đi qua `client.js`. `AuthProvider` đăng ký `setSessionExpiredHandler(clearSession)` để đồng bộ dọn cache khi phiên chết.
-- **Triển khai thực tế (`src/api/client.js:406-435`):**
+  - Nếu refresh gặp lỗi mạng hoặc `5xx`, client khóa các lần refresh tiếp theo của cùng generation. `AuthProvider` nhận sự kiện qua `subscribeSessionRecovery` cả khi lỗi phát sinh từ mutation. Khi thấy `409 SESSION_RECOVERY_REQUIRED`, chọn **Đăng nhập lại**.
+  - `handleSessionExpired` dọn phiên và cache riêng tư. Nếu đang ở trang được bảo vệ, ứng dụng chuyển đến `/login`, giữ đường dẫn quay lại và hiện thông báo hết phiên.
+- **Đoạn kiểm tra trước khi gửi** trong `src/api/client.js`
   ```js
-  export function assertSession(generation) {
-    if (generation !== tokens.getGeneration()) {
-      throw new ApiError(409, 'Phiên làm việc đã thay đổi. Vui lòng bắt đầu lại.', { code: 'SESSION_CHANGED' });
-    }
-  }
-
-  async function request(path, { method = 'GET', body, rawBody = false, params, headers, auth = true,
-    autoRefresh = true, withHeaders = false, signal, credentials, expectedStatus } = {}) {
-    const generation = tokens.getGeneration();
-    const options = { method, body, rawBody, headers, auth, signal, credentials };
-    const url = buildUrl(path, params);
-    let res = await send(url, options);
-    if (auth) assertSession(generation);
-    if (res.status === 401 && auth && autoRefresh && tokens.hasSession()) {
-      await refreshSession();
-      assertSession(generation);
-      res = await send(url, options);
-      if (res.status === 401 && generation === tokens.getGeneration()) {
-        tokens.clear();
-        onSessionExpired();
-      }
-    }
-    const data = await parse(res);
-    if (auth) assertSession(generation);
-    if (!res.ok) throw toError(res, data);
-    if (expectedStatus && res.status !== expectedStatus) {
-      throw new ApiError(502, 'Phản hồi máy chủ không khớp phiên bản API yêu cầu.', { code: 'CONTRACT_MISMATCH' });
-    }
-    return withHeaders ? { data, headers: res.headers } : data;
+  if (auth && tokens.hasSession() &&
+      (tokens.isAccessExpiringSoon(30_000) || (!tokens.getAccess() && !autoRefresh))) {
+    await refreshSession();
+    assertSession(generation);
   }
   ```
 
@@ -357,7 +332,7 @@ Trên Backend, `GET /api/me` không trả `role`/`authorities` và yêu cầu qu
 2. **Customer (`ROLE_USER`):** `/api/me` trả `200`, nhưng probe quản trị trả `403` → hiện màn *"Không có quyền quản trị viên"* kèm nút Đăng xuất / Đổi tài khoản.
 3. **Full Admin (`ROLE_ADMIN + ROLE_USER`):** `/api/me` trả `200` (có tên hiển thị) và probe trả `200` → vào `LiveWorkspaceShell`.
 4. **Pure Admin (chỉ có `ROLE_ADMIN`):** `/api/me` trả **`403`** (`AuthProvider` đặt `status = 'error', error.status = 403`), nhưng `LiveAdminWorkspace` vẫn cho chạy probe (`canProbeAdmin = status === 'authenticated' || (status === 'error' && error?.status === 403)`). Ngoài ra:
-   - `useAuthForm.js` nhận diện `profileError.status === 403` khi `destination` là `/admin*` và chuyển hướng thẳng vào `/admin` (không kẹt ở màn lỗi hồ sơ).
+   - Khi Live Admin được bật và tải hồ sơ sau đăng nhập trả `403`, `useAuthForm.js` và `GoogleCallbackPage.jsx` giữ đích Admin hợp lệ hoặc chuyển về `/admin` để kiểm tra quyền. Callback Google chỉ ghi phiên khi trang vẫn đang hoạt động.
    - `GuestRoute.jsx`, `ProtectedRoute.jsx` và `Header.jsx` nhận diện nhánh `403` để cung cấp đường quay về `/admin` thay vì lặp nút "Thử lại".
 
 **Triển khai cổng kiểm tra quyền (`src/features/admin/live/LiveAdminWorkspace.jsx:263-283`):**
@@ -428,7 +403,7 @@ sequenceDiagram
 **Bảo vệ bổ sung khi kết thúc phiên:**
 - `AuthProvider.jsx:10`: mảng `privateQuery` bao gồm `'admin'` → khi `logout()` hoặc nhận sự kiện `storage` từ tab khác đăng xuất, toàn bộ query `['admin', ...]` bị `cancelQueries` và `removeQueries` ngay lập tức.
 - Mọi `useQuery` trong `live/` đều nhúng `generation` vào `queryKey` (ví dụ `['admin', 'orders', 'list', generation, ...]`), bảo đảm không bao giờ đọc nhầm cache từ phiên trước.
-- `navigation.js`: `getSafeReturnDestination` chặn open redirect (`https://`, `//`, `\`, `%2f`, `/foo/../admin`, control chars), vòng lặp auth (`/login`), và chỉ cho phép return URL `/admin*` khi `isLiveAdminEnabled()` là `true`.
+- `getSafeReturnDestination` kiểm tra đường dẫn nội bộ, loại các route xác thực kể cả `/forgot-password`, `/reset-password`, `/login/forget` và `/login/reset`. Các trang khôi phục mật khẩu nằm ngoài `GuestRoute`. Thay đổi phiên trong lúc đặt lại mật khẩu không đăng xuất phiên mới.
 
 ---
 
@@ -467,7 +442,7 @@ sequenceDiagram
 #### B. Biến thể & Thông số kỹ thuật (`LiveVariantPanel.jsx`)
 - **Tạo / Sửa biến thể:**
   - Chuyển đổi qua lại giữa JSON backend và các dòng editable trên UI: `optionsMapToRows` ↔ `rowsToOptionsMap` và `specDocumentToRows` ↔ `rowsToSpecDocument`.
-  - **Giá bán VND (`sellingPrice.amount`):** dùng `toExactVndAmount()` (nếu vượt `MAX_SAFE_INTEGER` thì bọc `exactJsonNumber(clean)` để JSON gửi lên giữ đủ chữ số nguyên).
+  - Giá bán VND phải là số nguyên không âm, cho phép `0`, từ chối `-1`, `01` và `1.5`. `toExactVndAmount()` giữ chính xác số nguyên lớn bằng `exactJsonNumber`.
   - **Thông số kỹ thuật (`schema_version: 1`):** kiểm tra khóa theo regex `/^[a-z][a-z0-9_]*$/` (không trùng), hỗ trợ 4 kiểu: `string`, `number` (dùng `toSpecJsonNumber` giữ số lớn/nhiều chữ số có nghĩa), `boolean`, và `quantity` (`{ value, unit }`).
   - Hỗ trợ 2 chế độ lưu cho biến thể đã có: **"Lưu biến thể"** (`PATCH`, chỉ gửi trường đổi) và **"Chỉ thay thông số (PUT)"** (`PUT .../specifications`).
   - Bật/tắt biến thể gọi `POST .../enable` hoặc `.../disable` kèm revision hiện tại; bấm **"Tồn kho"** mở ngay `LiveStockDialog` cho biến thể đó.
@@ -495,39 +470,47 @@ sequenceDiagram
   - Kiểm tra giới hạn Java `long` (64-bit) bằng `BigInt`, độ dài lý do ≤ 500 code points, hiển thị `previewAfter` và cảnh báo ngay nếu `onHand + delta < reserved`.
   - Khóa submit nếu `productStatus === 'ARCHIVED'` hoặc `stockStatus === 'UNAVAILABLE'`.
   - Gắn `clearPendingStockSuccess(...)` trả boolean làm khóa nguyên tử tránh gọi trùng `notify`/`onSaved`/`onClose` giữa `useEffect` và `useMutation.onSuccess`.
+  - Nếu nhận HTTP 200 nhưng thiếu `onHandAfter` hoặc `availableAfter` dạng chuỗi số nguyên, `adminInventory.js` báo lỗi 502 tại client. Dialog giữ `operationId` để thử lại. Đối chiếu lịch sử trước khi tạo mã mới.
+  - **Giới hạn hiện tại** Khi có VNPay đang giữ hàng, số khả dụng trên Admin có thể cao hơn số khách mua được. Xem mục 7.2, BE-02.
 
 #### F. Đơn hàng (`LiveOrdersScreen.jsx`)
 - **Danh sách (`/admin/orders`):** Lọc theo 6 trạng thái (`PENDING`, `CONFIRMED`, `SHIPPING`, `COMPLETED`, `CANCELLED`, `FAILED`), tìm **khớp chính xác** `orderNumber` (≤ 128 ký tự), khoảng ngày `from`/`to` (đổi sang UTC ISO `[startOfLocalDay, nextLocalDayStart)`), sắp xếp `newest`/`oldest`. Kiểm tra `invalidDateInput` tách biệt với `invalidDateRange` (`rawFromIso >= rawToIso`).
 - **Chi tiết (`/admin/orders/:orderId`):** Hiển thị snapshot sản phẩm/giá/tùy chọn, bảng tiền (chỉ thêm dấu `-` cho `voucherDiscount` khi > 0; hiển thị `pointsUsedVnd` & `cashPayableVnd` nếu đơn dùng điểm), thông tin giao hàng, timeline chuyển trạng thái, link tới hồ sơ khách hàng (có fallback `Khách hàng #id` khi `displayName` null).
-- **Xử lý trạng thái:** `getOrderAllowedActions(status)` chỉ bật **Hoàn tất** khi `SHIPPING` (gửi `{ status: 'COMPLETED' }` — **tuyệt đối không có key `reason`**) và bật **Hủy đơn** khi `PENDING`/`CONFIRMED` (lý do tùy chọn ≤ 500 ký tự, cấm ký tự NUL `\u0000`). Sau thành công invalidate cả `['admin', 'orders']` và `['admin', 'sales']`.
+- **Xử lý trạng thái** Chỉ hoàn tất đơn `SHIPPING` bằng `{ status: "COMPLETED" }`, bỏ trường `reason`. Hủy trực tiếp áp dụng cho đơn `PENDING` hoặc `CONFIRMED` đủ điều kiện, ngoại trừ VNPay. Nếu không có nút thao tác, đơn vẫn có thể đang xử lý. Xem BE-01.
+- **Yêu cầu hủy VNPay** Dùng `/admin/cancellation-requests`. Duyệt sẽ hoàn vào ví điểm. Khi cập nhật đơn hoặc duyệt hủy, ứng dụng đánh dấu dữ liệu đơn hàng, tồn kho, khách hàng và doanh số cần tải lại. Sau mỗi quyết định, danh sách yêu cầu hủy cũng được cập nhật. Khi từ chối, chỉ hai nhóm yêu cầu hủy và đơn hàng cần tải lại.
 
 #### G. Khách hàng (`LiveCustomersScreen.jsx`)
 - **Danh sách (`/admin/customers`):** Backend tìm kiếm **khớp chính xác (`=`)** theo đúng 1 trường (`displayName`, `username`, `email`, `phone`, `id`) — khi đổi dropdown trường tìm kiếm, UI tự gọi `search.reset()` và `updateMany({ field, q: '' })` để không mang text cũ sang trường `id`. Validate `id` theo dương Java `long` (`isValidPositiveLongId`).
 - **Chi tiết (`/admin/customers/:customerId`):** Hồ sơ chỉ đọc + lịch sử tạm khóa/kích hoạt lại.
   - **Tạm khóa (`SUSPENDED`):** gửi đúng 3 key `{ status: 'SUSPENDED', reason, internalNote }` (đều bắt buộc, 1–500 ký tự, cấm NUL).
   - **Kích hoạt lại (`ACTIVE`):** gửi đúng 3 key `{ status: 'ACTIVE', identityVerified: true, verificationCaseReference }` (bắt buộc tick xác nhận + mã hồ sơ duy nhất chưa từng dùng, 1–128 ký tự).
+- **Rút tiền mặt** Mỗi lệnh có một `Idempotency-Key`. `adminPoints.js` đối chiếu loại `CASH_OUT` và số tiền âm với giá trị đã gửi. Thông báo hiển thị trị tuyệt đối mà không làm tròn số lớn. Phản hồi bị cắt hoặc sai dữ liệu được coi là chưa rõ kết quả, kể cả HTTP 200. Thử lại với cùng khóa và nội dung.
+- Khi dialog đóng, panel ví có thể tiếp nhận kết quả thành công đúng một lần. Lệnh thành công làm mới dữ liệu điểm và doanh số ngay cả khi dialog đã bị tháo. Với lỗi xác định, form giữ số tiền và ghi chú để sửa. Đóng dialog sẽ xóa lỗi đó. Cả hai kho lệnh tồn kho và rút tiền đều nằm trong RAM. Sau khi tải lại trang, hãy đối chiếu sổ cái hoặc lịch sử trước khi tạo lệnh mới.
 
 #### H. Khuyến mãi / Voucher (`LiveVouchersScreen.jsx`)
 - **Danh sách (`/admin/promotions`):** Lọc `q` (≤ 200 UTF-16 code units), `type`, `status`, `sort` (`NEWEST|OLDEST|CODE_ASC|CODE_DESC`), hiển thị nhãn `Nhập mã`/`Cấp trực tiếp` nếu backend trả `claimableByCode`.
 - **Tạo / Sửa (`/admin/promotions/new` & `/:voucherId/edit`):**
   - Validate theo chuẩn Java/Hibernate: `title.length <= 200`, `description.length <= 2000`, `code` `/^[A-Z0-9_-]{1,64}$/`, tiền VND nguyên tối đa 30 chữ số (`isValidWholeVndAmount`), phần trăm `(0, 100]` tối đa 2 chữ số thập phân, thời gian `validFrom < validUntil` trong `[0001, 9999]`.
+  - Phần xem trước kiểm tra `minimumSubtotal`. Với đơn mẫu 6.000.000₫, voucher 10% yêu cầu tối thiểu 7.000.000₫ sẽ hiển thị giảm 0₫.
   - **Voucher đóng băng (`grantCount > 0 || redeemedCount > 0`):** tự khóa các trường kinh tế (`code`, `discountType`, `discountValue`, `minimumSubtotal`, `maximumDiscount`, `validFrom`, `validUntil`, limits), chỉ cho sửa `title`, `description` (và `claimableByCode` nếu backend hỗ trợ). `buildVoucherPatchPayload(baseline, form, isFrozen)` chỉ gửi các trường đã thay đổi và không bao giờ gửi `enabled` vào `PATCH /vouchers/{id}`.
   - **Bật/tắt (`PATCH .../status`):** Cập nhật ngay cache `detailQuery` bằng `setQueryData` để nút đổi nhãn tức thì; `canToggleVoucherStatus` khóa bật lại nếu voucher `EXPIRED`, `EXHAUSTED`, hoặc `remainingGlobalUsage === 0`.
   - **Cấp voucher (`POST .../grants`):** Chỉ mở khi `voucher.status === 'ACTIVE'`; gửi `rawBody: '{"customerId":<digits>}'` để giữ nguyên ID 64-bit > 53-bit.
 
 #### I. Thống kê & Tổng quan doanh số (`LiveStatisticsScreen.jsx`, `LiveProductOverviewScreen.jsx`)
-- **Doanh số (`/api/admin/sales/overview`):**
+- **Doanh số** Tab tại `/admin/statistics` gọi `/api/admin/sales/statistics`. Trang `/admin/products/overview` dùng `/api/admin/sales/overview`.
   - 4 preset kỳ báo cáo: `7 ngày`, `30 ngày (mặc định — không gửi from/to)`, `90 ngày`, `Tùy chọn ngày` (tính theo ngày **UTC**, bắt buộc đủ cặp `from` + `to`, khoảng tối đa 366 ngày UTC).
   - `queryKey` chứa `preset` để tránh đụng cache giữa `'30'` và `'custom'` khi chưa chọn xong ngày.
   - `maxOffset: 10_000` (khớp giới hạn backend `page * size <= 10000`).
-  - Hiển thị 5 KPI, biểu đồ `<meter>` xu hướng doanh thu theo ngày UTC, và bảng Top sản phẩm bán chạy (có link nhảy tới sửa sản phẩm, format số nguyên đồng nhất bằng `formatInteger`).
+  - **Xuất CSV** Giữ bộ lọc, đặt `page=0&size=100` cho `/api/admin/sales/statistics/export`. Phần xếp hạng chỉ gồm tối đa 100 sản phẩm đầu tiên. Giới hạn này không áp dụng cho các chỉ số tổng hợp.
+  - Trình duyệt tải nguyên `Blob` để giữ BOM UTF-8. Khi không đọc được `Content-Disposition`, client định dạng ngày theo múi giờ báo cáo và trừ 1 ms khỏi mốc kết thúc loại trừ. Nếu thiếu khoảng ngày, tên dự phòng dùng ngày hiện tại theo múi giờ đã chọn.
 - **Hành vi người dùng (`/api/admin/behavior/overview`):**
   - Chọn `days` ∈ `{7, 30, 90}`, hiển thị tổng hợp sự kiện (`VIEW`, `CLICK`, `SEARCH`, `ADD_TO_CART`, `PURCHASE`), top sản phẩm xem/nhấp nhiều (UUID link sang editor — do backend chưa trả tên SP), và từ khóa tìm kiếm phổ biến (ngưỡng ẩn danh ≥ 3 khách hàng khác nhau).
 
 #### J. Cài đặt cửa hàng (`LiveSettingsScreen.jsx`)
-- Bật bằng `VITE_ADMIN_STORE_SETTINGS_ENABLED=true`; nếu tắt, sidebar ẩn mục này và truy cập trực tiếp `/admin/settings` hiển thị `<LivePendingScreen>` (không gửi request nào tới `/api/admin/store-settings`).
-- 4 tab: **Thông tin cửa hàng** (tên, hotline, email), **Chi nhánh** (tối đa 20), **Banner trang chủ** (tối đa 10, **upload ảnh tuần tự** 1 file tại 1 thời điểm kèm `editEpochRef` & `activeBannerKeysRef` để bỏ qua upload bị mồ côi khi xóa banner/reload), **Sản phẩm nổi bật** (tối đa 12 SP `PUBLISHED`, có picker tìm kiếm và hiển thị `displayPrice`), và tab **Lịch sử thay đổi** (`/revisions`).
-- Khi `PUT /api/admin/store-settings` trả `409 STORE_SETTINGS_STALE`, tự hỗ trợ 3-way conflict merge giữ nguyên bản nháp.
+- Mặc định bật trên backend `main`. Đặt `VITE_ADMIN_STORE_SETTINGS_ENABLED=false` để ẩn menu và hiển thị màn hình chờ tại `/admin/settings` mà không gọi API.
+- Bốn tab gồm **Cửa hàng & Chi nhánh** (phí vận chuyển, phương thức thanh toán, tối đa 20 chi nhánh), **Banner trang chủ** (tối đa 10, tải lần lượt), **Sản phẩm nổi bật** (tối đa 12 sản phẩm `PUBLISHED`) và **Lịch sử cấu hình**.
+- Nếu có phiên bản mới khi form chưa sửa, trình soạn thảo tự đồng bộ. Nếu còn bản nháp, `serverCandidate` giữ phiên bản mới để hợp nhất hoặc khôi phục. Khi đang tải ảnh, lưu hay tải lại, việc đồng bộ được hoãn đến khi thao tác kết thúc.
+- Sau khi lưu, ứng dụng hủy GET đang chờ cho đúng phiên trước khi ghi kết quả PUT vào cache và bỏ qua phiên bản cũ hơn. Nếu gặp `409 STORE_SETTINGS_STALE`, tải bản mới và chọn cách hợp nhất trước khi lưu lại.
 
 ---
 
@@ -551,7 +534,7 @@ sequenceDiagram
 | Method & Endpoint | Hàm gọi FE (`src/api/`) | Mục đích & Payload / Response chính | Ghi chú Backend |
 |---|---|---|---|
 | `POST /api/auth/login` | `auth.js` → `login()` | Body `{ identifier, password }` → `200` + header `Authorization` + `{ tokenType, refreshToken, accessTokenExpiresIn, refreshTokenExpiresAt }` | `main` & `draft/version-1` |
-| `POST /api/auth/refresh` | `client.js` → `refreshSession()` | Body `{ refreshToken }` → `200` (single-use rotation) | Tự chạy khi gặp `401` |
+| `POST /api/auth/refresh` | `client.js` → `refreshSession()` | Body `{ refreshToken }` → `200` (single-use rotation) | Làm mới trước khi gửi hoặc sau `401` theo mục 2.2 |
 | `POST /api/auth/logout` | `auth.js` → `revokeToken()` | Body `{ refreshToken }` → `204` | Best-effort sau khi xóa local token |
 | `GET /api/me` | `auth.js` → `getCurrentUser()` | `200 PrivateUserResponse` (hoặc **`403`** nếu tài khoản thuần `ROLE_ADMIN`) | Không trả `roles` |
 | `POST /api/image-uploads` | `media.js` → `createImageUpload()` | Body `{ contentType }` (`image/jpeg\|png\|webp`) → `201 { id, uploadUrl, expiresAt }` | Yêu cầu `.authenticated()` |
@@ -603,7 +586,7 @@ sequenceDiagram
 | | `POST /api/admin/vouchers/{id}/grants` | Raw JSON `{"customerId":<digits>}` | `201 { voucherId, walletEntitlementId }`; `409` nếu trùng grant | `main` |
 | **Sales** (`adminSales.js`) | `GET /api/admin/sales/overview` | `from?, to?, page, size, sort (units\|value), categoryId?, q?` | `200 AdminSalesOverview` (`totalElements`, max offset `10000`) | `main` |
 | | `GET /api/admin/sales/statistics` | Như overview + `timezone` (IANA, default `UTC`), `compare` (`true\|false`) | `200 AdminSalesStatistics` (summary, refundSummary, paymentBreakdown, statusBreakdown, comparison, dailyTrend, topProducts) | `main` (`61daa0c`) |
-| | `GET /api/admin/sales/statistics/export` | Như `/statistics` | `200 text/csv; charset=UTF-8` (UTF-8 BOM + formula neutralization; FE có fallback filename vì CORS chưa expose `Content-Disposition`) | `main` (`61daa0c`) |
+| | `GET /api/admin/sales/statistics/export` | Giữ bộ lọc, `page=0`, `size=100` | `200 text/csv; charset=UTF-8` (UTF-8 BOM + formula neutralization; FE có fallback filename vì CORS chưa expose `Content-Disposition`) | `main` (`61daa0c`) |
 | **Behavior** (`adminBehavior.js`) | `GET /api/admin/behavior/overview` | `days` (`7\|30\|90`) | `200 BehaviorOverview` (`counts`, `mostViewedProducts`, `mostClickedProducts`, `popularSearchTerms`) | `main` |
 | **Store Settings** (`adminStoreSettings.js`) | `GET /api/admin/store-settings` | Không query | `200 StoreSettingsResponse.Admin` (thêm `shippingFee`, `paymentMethods[]`) | `main` (`61daa0c`) |
 | | `PUT /api/admin/store-settings` | `{ expectedVersion, store, branches, banners, featuredProductIds, shippingFee?, paymentMethods? }` | `200`; `409 STORE_SETTINGS_STALE`; `422 STORE_SETTINGS_REFERENCE_INVALID` | `main` (`61daa0c`) |
@@ -626,7 +609,7 @@ sequenceDiagram
 | `VITE_ENABLE_MOCK` | `true` / `false` | Bật `mockApiPlugin()` khi `true`. **Lưu ý (`vite.config.js:13-18`):** Vite sẽ ném lỗi nếu đồng thời đặt `VITE_ENABLE_MOCK=true` và có `VITE_API_URL`! |
 | `VITE_API_URL` | `http://localhost:18081` (hoặc `8080`) | URL gốc của Backend. Khi có giá trị này, `AdminWorkspace` chọn `LiveAdminWorkspace`. |
 | `VITE_ADMIN_STORE_SETTINGS_ENABLED` | `true` (mặc định) / `false` | Mặc định **bật** menu & route `/admin/settings` vì `Backend-SWE` `main` (`61daa0c`) đã hỗ trợ Store Settings (`V54`). Chỉ đặt `false` khi kết nối backend cũ trước PR #40. |
-| `VITE_ADMIN_VOUCHER_CODE_CLAIM_ENABLED` | `true` (mặc định) / `false` | Mặc định **bật** ô `claimableByCode` khi tạo voucher trên `main`. Đặt `false` nếu kết nối backend cũ không hỗ trợ trường này. |
+| `VITE_ADMIN_VOUCHER_CODE_CLAIM_ENABLED` | `true` (mặc định) / `false` | Nếu không đặt, cờ này kế thừa giá trị của Store Settings. Đặt `false` nếu kết nối backend cũ không hỗ trợ trường này. |
 
 > **Cơ chế chế độ `npm run dev:api` (`vite.config.js:9-24`):**
 > Chạy `vite --mode api` tự ép `VITE_ENABLE_MOCK='false'` và dùng `VITE_API_URL` từ `.env.local` (nếu trống sẽ fallback `http://localhost:8080`), giúp không bị xung đột với `.env` (`VITE_ENABLE_MOCK=true`).
@@ -682,8 +665,8 @@ Kiểm tra `Frontend-SWE/.env.local`:
 ```dotenv
 VITE_API_URL=http://localhost:18081
 VITE_ENABLE_MOCK=false
-# Chỉ bật dòng dưới nếu Backend đang chạy nhánh origin/draft/version-1:
-# VITE_ADMIN_STORE_SETTINGS_ENABLED=true
+# Backend main đã bật Store Settings mặc định. Chỉ tắt khi cần tương thích bản cũ.
+# VITE_ADMIN_STORE_SETTINGS_ENABLED=false
 ```
 Sau đó chạy:
 ```powershell
@@ -707,10 +690,10 @@ npm run preview -- --port 4173
 
 ### 6.1 Automated Unit & Contract Tests (Frontend)
 
-Chạy toàn bộ bộ test tự động (75 test cases, mất ~1–2 giây, không cần backend chạy):
+Chạy test Node và Vitest từ thư mục gốc frontend. Các test này không cần backend đang chạy.
 ```powershell
 cd Frontend-SWE
-node --test tests/*.test.js
+npm test
 npm run lint
 npm run build
 ```
@@ -719,6 +702,8 @@ npm run build
 - `tests/adminLiveApi.test.js`: Kiểm thử hợp đồng wire-format cho toàn bộ 10 API client (`adminCatalog`, `adminInventory`, `adminOrders`, `adminCancellationRequests`, `adminCustomers`, `adminPoints`, `adminVouchers`, `adminSales`, `adminBehavior`, `adminStoreSettings`), `media.js` 3-step upload & auto-refresh, `parseJsonLossless` / `stringifyJsonLossless` với số > 53-bit và 30 chữ số, `QueryClient` structural sharing, `reconcileThreeWay` + bound conflict tokens, `pendingStockCommands` và `pendingCashOutCommands` lifecycle qua unmount/session change, `formatAdminError`, `localDatetimeInputToIso` bounds, `listAllAdminTaxonomy` deduplication, guard hủy trực tiếp VNPAY, `categoryId` voucher, `shippingFee`/`paymentMethods` của Store Settings, và CSV export CORS fallback filename.
 - `tests/navigation.test.js`: Kiểm thử `getSafeReturnDestination` (chống open redirect, vòng lặp `/login`, kiểm soát `/admin` theo `allowAdmin`).
 - `tests/adminCatalog.test.js` & `tests/adminOperations.test.js`: Kiểm thử logic validation/domain của chế độ Mock Preview (tồn kho, chu kỳ danh mục, khuyến mãi, nhập CSV).
+- `tests/components/AdminFixes.test.jsx` kiểm tra rút tiền lớn, xóa lỗi, khôi phục cấu hình, GET cũ về sau PUT, ngưỡng voucher và chặn lưu khi chỉ còn phương thức thanh toán chưa cấu hình cổng (`integrationAvailable: false`). `tests/adminLiveApi.test.js` kiểm tra phản hồi lệnh bị cắt, BOM và tên CSV.
+- `tests/components/AuthFlows.test.jsx` và `tests/identity.test.js` kiểm tra đổi phiên, phục hồi đăng nhập, callback Google (kèm mã lỗi `GOOGLE_CONNECTION_CONFLICT`, `GOOGLE_EMAIL_REQUIRED`), mã xác nhận email và các thao tác Sổ địa chỉ (xóa địa chỉ mặc định, khóa đặt mặc định đồng thời, `emphasis="outline"`).
 
 ### 6.2 API Integration Tests (Backend — tham khảo khi kiểm tra hợp đồng)
 
@@ -731,14 +716,14 @@ cd Backend-SWE/demo
 # Integration tests phần Admin (dùng Testcontainers)
 .\mvnw.cmd test-compile failsafe:integration-test failsafe:verify -DskipUTs "-Dit.test=AdminCatalogApiIT,AdminInventorySecurityIT,AdminOrderApiIT,AdminCustomerApiIT,AdminSalesOverviewIT,AdminVoucherIT,BehaviorIT" -B
 ```
-*(Trên `origin/draft/version-1` có thêm `StoreSettingsIT`, `AdminPointsIT`, `VnpayCancellationIT`.)*
+Các lớp `StoreSettingsIT`, `AdminPointsIT` và `VnpayCancellationIT` cũng có trên `main`. Thêm tên lớp vào `-Dit.test` nếu cần kiểm tra các luồng này.
 
 ### 6.3 End-to-End (E2E) Browser Testing
 
 - **Lưu ý về các script có sẵn trong `tasks/admin-live-integration/`:**
   - `browser-smoke.mjs` (dùng contract HTTP server giả lập trong Node) và `live-backend-smoke.mjs` (chạy thật với backend `:18081` + Mailpit `:8025`) hiện đang hardcode đường dẫn import Playwright tới thư mục tạm `AppData/Local/Temp/frontend-swe-integration-browser/...` (xem mục 7 — Technical Debt). Để chạy lại chúng, cần cài `playwright` trong devDependencies hoặc trỏ lại đường dẫn import tới `playwright-core` + Chrome cục bộ.
-- **Kịch bản E2E đầy đủ đã kiểm chứng:**
-  - 3 actor phân quyền (Guest → `401`/login gate; `ROLE_USER` → `403` denied; Pure `ROLE_ADMIN` → tự vào `/admin` + header hiện link `Quản trị` dù `/api/me` trả `403`; Full `ROLE_ADMIN` → toàn bộ 11 màn live).
+- **Kịch bản Chrome đã ghi nhận ở đợt trước**
+  - 4 actor phân quyền (Guest → `401`/login gate; `ROLE_USER` → `403` denied; Pure `ROLE_ADMIN` → tự vào `/admin` + header hiện link `Quản trị` dù `/api/me` trả `403`; Full `ROLE_ADMIN` → toàn bộ 11 màn live).
   - Vòng đời đầy đủ: Tạo SP nháp → thêm biến thể (option + spec số) → upload ảnh PNG qua S3 → Publish → nạp tồn kho `+15` → Archive (có hộp thoại xác nhận + khóa control) → Restore → tra cứu Inventory & History → CRUD Brand → kiểm tra Category dropdown loại hậu duệ → kiểm tra validation ngày Orders & không hiện `-0₫` → kiểm tra đổi dropdown tìm kiếm Customers → tạo & bật/tắt Voucher → xem Sales + Behavior + Product Overview → kiểm tra cổng `/admin/settings` (bật/tắt theo flag).
   - Kiểm tra bản production `vite preview` trên cổng `4173` (login → redirect `/admin/products` → bảng dữ liệu).
 
@@ -755,11 +740,12 @@ Mở **DevTools (F12) → Console & Network** trước khi test trên `http://lo
 | 5 | **Đơn hàng** | Nhập `Từ ngày > Đến ngày` → Xóa bộ lọc → Mở chi tiết 1 đơn. | Chỉ hiện đúng 1 alert *"Ngày kết thúc phải bằng hoặc sau ngày bắt đầu"* (không hiện thêm lỗi năm `0001–9999`). Chi tiết đơn không hiện `-0₫`; đơn dùng điểm hiện rõ `pointsUsedVnd` & `cashPayableVnd`. |
 | 6 | **Khách hàng** | Chọn trường *Tên đăng nhập*, gõ `synthetic_customer_020` + Enter → Đổi dropdown sang *ID khách hàng* → Tìm lại và mở chi tiết → Thử Tạm khóa rồi Kích hoạt lại (nhập mã hồ sơ duy nhất). | Đổi dropdown tự xóa trắng ô tìm kiếm (không báo lỗi ID). Tạm khóa (`204`) và Kích hoạt lại (`204`) cập nhật badge & lịch sử sạch sẽ. |
 | 7 | **Voucher** | Tạo voucher `%` (`10%`, min `100000`, cap `50000`) → Tạm tắt → Kích hoạt lại → Cấp cho khách ID `20`. | Nút Tạm tắt/Kích hoạt đổi trạng thái ngay lập tức. Sau khi cấp, các trường kinh tế bị khóa (frozen), chỉ cho sửa Tiêu đề, Mô tả (và `claimableByCode` nếu bật flag). |
-| 8 | **Thống kê & Cài đặt** | Mở **Thống kê** (xem cả tab Doanh số & Hành vi) và `/admin/products/overview`. Kiểm tra `/admin/settings` khi flag tắt vs bật (với `draft/version-1`). | Không có lỗi 5xx/console. Khi flag tắt: ẩn khỏi sidebar, gõ URL trực tiếp hiện màn hình chờ và **0 request** tới `/api/admin/store-settings`. Khi flag bật trên `draft/version-1`: tải & lưu settings, upload banner, hiện giá `displayPrice` của SP nổi bật, xem được tab Lịch sử. |
+| 8 | **Thống kê & Cài đặt** | Mở **Thống kê** (xem cả tab Doanh số & Hành vi) và `/admin/products/overview`. Kiểm tra `/admin/settings` khi flag tắt vs bật. | Không có lỗi 5xx/console. Khi flag tắt: ẩn khỏi sidebar, gõ URL trực tiếp hiện màn hình chờ và **0 request** tới `/api/admin/store-settings`. Khi flag bật trên `main`: tải & lưu settings, upload banner, hiện giá `displayPrice` của SP nổi bật, xem được tab Lịch sử. |
 
 ### 6.5 Phân biệt rõ mức độ kiểm chứng hiện tại
 
-- **Đã triển khai & đã kiểm chứng tự động (75/75 unit tests, lint, build) + E2E live trên Chrome thật với `Backend-SWE` `main` (`61daa0c`, V55):**
+- **Vòng review hiện tại (2026-12-17)** Đã chạy `npm test` (104 Node, 50 Vitest), `npm run lint` và `npm run build` trên `d0a15da`, đồng thời qua vòng Independent Code Review (PASS). Chưa chạy lại các kịch bản E2E trình duyệt hay bộ test Java.
+- **Kết quả Chrome và Live API từ lần kiểm thử trước**
   - Auth/Permissions (4 actor, bao gồm cả pure `ROLE_ADMIN` đăng nhập trực tiếp tại `/login` sau logout → tự chuyển hướng vào `/admin`), Logout confirmation dialog (`LogoutConfirmationProvider`).
   - Products, Variants, Specifications v1, Gallery 3-step S3 upload, Categories, Brands, Inventory + History.
   - Orders (panel `payment` COD/VNPAY, guard ẩn nút hủy trực tiếp trên VNPAY) & **Paid-Order Cancellation Requests** (`/admin/cancellation-requests`: Approve hoàn điểm + Reject có lý do).
@@ -778,15 +764,16 @@ Mở **DevTools (F12) → Console & Network** trước khi test trên `http://lo
 
 ## 7. Current Issues, Limitations & Technical Debt
 
-> **Cập nhật 2026-12-16 (sau khi đối chiếu `Backend-SWE` `main` `61daa0c`):**
-> - **Các mục Frontend trước đây đã ĐƯỢC GIẢI QUYẾT trên working tree nhánh `admin`:**
+> **Cập nhật 2026-12-17 (sau khi đối chiếu `Backend-SWE` `main` `61daa0c` & hoàn tất vòng review nghiệp vụ Auth/Admin):**
+> - **Các chức năng đã triển khai và các lỗi frontend đã sửa**
 >   - *(P1)* Đã triển khai hoàn chỉnh UI/API **Duyệt yêu cầu hủy đơn VNPAY** (`/admin/cancellation-requests`, `adminCancellationRequests.js`) và ẩn nút hủy trực tiếp trên đơn VNPAY tại `LiveOrderDetail` (dựa trên `order.payment.method`).
 >   - *(P1)* Đã triển khai hoàn chỉnh UI/API **Ví điểm & Rút tiền mặt (Cash-out)** (`adminPoints.js`, `pendingCashOutCommands.js`, tích hợp trong `LiveCustomersScreen.jsx`).
 >   - *(P1 — mới từ PR #38)* Đã nâng cấp `LiveStatisticsScreen` lên `/api/admin/sales/statistics` + xuất CSV `/export`, hỗ trợ `shippingFee`/`paymentMethods` (`V54`) trên `LiveSettingsScreen`, hỗ trợ `categoryId` (`V52`) trên `LiveVouchersScreen`, và bật mặc định `StoreSettings` + `claimableByCode` trên `main`.
+>   - *(P1/P2/P3 — commits `0a38840`, `d0a15da`)* Đã chặn lưu `LiveSettingsScreen` nếu không còn phương thức thanh toán sẵn sàng tích hợp (`integrationAvailable !== false`), thêm nút **Làm mới** & `handleReload` đồng bộ `baseline`/`form`/reset lỗi trên `LiveVouchersScreen`, lọc trắng tham số URL (`status`, `sort`, UUID `category`/`brand`) trên `LiveProductsScreen` & `LiveInventoryScreen`; phía Auth/Account đã giữ `googleProof` khi sai OTP, chuyển `invalidated` khi phiên xác thực đăng ký hết hạn lúc resend, bổ sung mapping `GOOGLE_CONNECTION_CONFLICT`/`GOOGLE_EMAIL_REQUIRED`, chuẩn hóa mảng `fieldErrors`, chống double-submit/concurrent ở Sổ địa chỉ, sửa `emphasis="outline"` và cho phép xóa địa chỉ mặc định.
 >   - *(P2)* Đã tách lazy-import ở `App.jsx` để production chỉ đóng gói `LiveAdminWorkspace-*.js` (không kéo 13 file Mock Preview) và cập nhật comment lỗi thời ở `App.jsx`.
 >   - *(P3)* Đã đồng bộ bộ lọc vào URL trên `LiveStatisticsScreen` & `LiveProductOverviewScreen`, thêm cuộn dọc cho `.admin-trends`, sửa `isDirty` của `LiveSettingsScreen` theo `settingsMergeSnapshot`, chuyển nút Đăng xuất sang `LogoutConfirmationProvider`, và sửa pure `ROLE_ADMIN` login trực tiếp tại `/login` (`useAuthForm.js`).
 >
-> Dưới đây là danh sách **các vấn đề còn tồn đọng thực tế** tách rõ phần **Frontend** và phần **Backend (`main` `61daa0c`)**.
+> Vòng review gần nhất đã xử lý lỗi thử lại giao dịch, đồng bộ cấu hình, xem trước voucher, xuất CSV, phục hồi phiên, kiểm tra phương thức thanh toán khả dụng, đồng bộ tải lại voucher và lọc tham số URL. Các giới hạn bên dưới có phạm vi riêng.
 
 ### 7.1 Phần A — Vấn đề Frontend còn tồn đọng
 
@@ -794,25 +781,65 @@ Mở **DevTools (F12) → Console & Network** trước khi test trên `http://lo
 |---|---|---|---|---|
 | **P2** | **Script smoke Playwright cũ bị hỏng đường dẫn import hardcode** | `tasks/admin-live-integration/browser-smoke.mjs:5`, `live-backend-smoke.mjs:5` | Import cứng `file:///C:/Users/Huyen/AppData/Local/Temp/frontend-swe-integration-browser/...`. Chạy trên máy khác sẽ báo `ERR_MODULE_NOT_FOUND`. | Cài `playwright` hoặc `playwright-core` vào `devDependencies` (hoặc cấu hình biến môi trường `PLAYWRIGHT_PATH`) và thêm script `"test:e2e"` vào `package.json`. |
 | **P2** | **Chưa có live workflow cho CSV Import (`UC-038`)** | `src/features/admin/live/LiveAdminWorkspace.jsx`, `src/features/admin/ImportScreen.jsx` | Đang render `LivePendingScreen` trên live mode do Backend `main` (`61daa0c`) chưa có API import hàng loạt (team giữ lại mock/parser để làm sau). | Có thể tái sử dụng `importModel.js` parse phía client rồi gọi tuần tự `createAdminProduct` + `createAdminVariant`, hoặc gắn API batch khi Backend bổ sung. |
-| **P3** | **Các file dùng chung (`App.jsx`, `main.jsx`, `components/`, `features/customer/auth/`) đang có chỉnh sửa chưa commit trên nhánh `admin`** | `git status` trên `Frontend-SWE` | Các bản vá cho production `/admin` và tài khoản thuần `ROLE_ADMIN` (bao gồm `demo_admin` V55) có chạm các file chia sẻ với phần customer. | Review kỹ trước khi merge vào `main` để tránh conflict với nhánh customer; cân nhắc tách PR nhỏ cho phần shared auth/routing. |
 
-### 7.2 Phần B — Trạng thái các Issue & Blocker phía Backend (`Backend-SWE` `main` `61daa0c`)
+### 7.2 Backend — lỗi, giới hạn và nội dung cần quyết định
 
-| Ưu tiên | Trạng thái | Issue Backend | Vị trí code (`Backend-SWE`) | Tác động trực tiếp lên Admin Frontend & Cách tái hiện | Đề xuất xử lý (cho Backend team) |
-|---|---|---|---|---|---|
-| **P0** | **Còn tồn tại (Blocker)** | **Đơn hàng không thể đi hết vòng đời tới `COMPLETED`** | `order/dto/request/AdminOrderStatusRequest.java:8-13`, `order/validator/OrderValidator.java:75-92`, `V33__admin_order_transitions.sql` | Checkout tạo đơn `PENDING`; `PATCH /api/admin/orders/{id}/status` chỉ cho `CANCELLED` hoặc `COMPLETED` (và `COMPLETED` đòi hỏi trạng thái hiện tại là `SHIPPING`). Không có API chuyển `PENDING → CONFIRMED → SHIPPING`. | Mở transition `PENDING → CONFIRMED → SHIPPING` (kèm quyền & kiểm tra thanh toán nếu cần) trên `PATCH /api/admin/orders/{id}/status`. |
-| **P0** | **Giải quyết 1 phần** | **Admin Order Detail đã có `payment`, nhưng vẫn thiếu `cancellationRequest`, `creditedVnd`, `timeline`** | `order/service/impl/AdminOrderService.java:43-49`, `order/service/impl/OrderServiceImpl.java:54-63` | PR #37 đã thêm `.withPayment(...)` vào `AdminOrderService.detail()`, giúp FE biết `payment.method === 'VNPAY'` để ẩn nút hủy trực tiếp. Tuy nhiên admin detail vẫn chưa gọi `.withCancellation(...)` và `.withTimeline(...)`, nên admin chưa thấy trực tiếp trạng thái yêu cầu hủy ngay trên trang chi tiết đơn. | Gọi thêm `.withCancellation(...)` và `.withTimeline(...)` trong `AdminOrderService.detail()` giống `OrderServiceImpl.getOrder()`. |
-| **P0** | **Giải quyết 1 phần** | **Seed role `ADMIN` & tài khoản admin** | `tools/demo-bootstrap/endpoint_fixtures.py:31-39`, `db/migration/V6__authorities_and_username_policy.sql` | V55 `demo-bootstrap` đã tạo sẵn role `ADMIN` và tài khoản `demo_admin` (dùng `DEMO_BOOTSTRAP_ADMIN_PASSWORD`). **Còn tồn tại:** Flyway migrations thuần vẫn chưa seed role `ADMIN` khi chạy DB sạch không qua `demo-bootstrap`; và `demo_admin` là pure `ROLE_ADMIN` (gặp 403 ở `/api/me`). | Seed role `ADMIN` an toàn (`ON CONFLICT DO NOTHING`) trong Flyway migration. |
-| **P0** | **Còn tồn tại** | **Tồn kho Admin bỏ qua `checkout_holds` của VNPAY** | `inventory/service/AdminInventoryMutationService.java:86-97`, `AdminInventoryReadRepository.java:86-88` | Admin có thể điều chỉnh trừ tồn kho xuống dưới `reserved + active_holds`, làm hỏng phiên checkout VNPAY; cột `available` của admin lệch với storefront. | Tính tổng `reserved + active checkout_holds` khi đọc `available` và kiểm tra sàn giữ chỗ lúc `correction`. |
-| **P1** | **MỚI PHÁT HIỆN (`V52`)** | **Xóa danh mục đang được voucher tham chiếu gây lỗi FK `500` thay vì `409`** | `catalog/repository/CatalogTaxonomyQueries.java:35`, `V52__voucher_category_reference.sql:2` | `V52` thêm `vouchers.category_id REFERENCES categories(id) ON DELETE RESTRICT`, nhưng `categoryReferenced(id)` chỉ kiểm tra `products` và `categories` con, bỏ sót `vouchers`. Xóa danh mục chỉ có voucher gắn vào sẽ văng FK violation (`500`). | Bổ sung `OR EXISTS(SELECT 1 FROM vouchers WHERE category_id=:id)` vào `CatalogTaxonomyQueries.categoryReferenced(id)` để trả `409 CATALOG_DEPENDENCY_CONFLICT`. |
-| **P1** | **Còn tồn tại** | **Biến thể của SP `ARCHIVED` vẫn bật được (`200 OK`)** | `catalog/service/AdminVariantServiceImpl.java:67-79, 108` | Gọi `POST /api/admin/catalog/products/{pid}/variants/{vid}/enable` trên sản phẩm `ARCHIVED` trả `200` và tăng `version` (trái ngược mọi mutation khác đều trả `409`). | Bỏ ngoại lệ `archivedEnable = enabled`, chặn mọi mutation biến thể khi sản phẩm đang `ARCHIVED`. |
-| **P1** | **Còn tồn tại** | **Pure `ROLE_ADMIN` (bao gồm `demo_admin` V55) bị `403` ở `GET /api/me` & không trả `roles`** | `auth/config/AuthSecurityConfiguration.java:115-127`, `PrivateUserResponse.java` | Tài khoản thuần `ROLE_ADMIN` nhận `403` ở `/api/me`; FE phải probe `/api/admin/catalog/products?page=0&size=1` để xác nhận quyền và không có tên hiển thị thật của admin. | Cho phép `ROLE_ADMIN` đọc thông tin cơ bản ở `/api/me` (hoặc tạo `/api/admin/me`) và trả `roles`/`authorities`. |
-| **P1** | **Còn tồn tại** | **Sai `Content-Type` / HTTP method trả `500` thay vì `415`/`405`/`404`** | `CartRequestBodyAdvice.java`, `ApiErrorFactory.java`, `GlobalExceptionHandler.java` | Gửi `POST /api/image-uploads` với `text/plain` → `500`; gửi `PUT /api/admin/catalog/brands` → `500`. | Bổ sung handler cho `HttpMediaTypeNotSupportedException`, `HttpRequestMethodNotSupportedException`, `NoResourceFoundException` trả đúng `415`/`405`/`404`. |
-| **P1** | **Còn tồn tại** | **`UploadStateConflictException` (409) map nhầm sang `CATALOG_DEPENDENCY_CONFLICT` & orphan S3** | `AdminCatalogErrorSupport.java:37-40`, `AdminGalleryServiceImpl.java:49-68` | Khi gắn ảnh bị xung đột trạng thái upload, UI báo nhầm *"còn sản phẩm/danh mục con liên kết"*; copy S3 trước khi check version/ARCHIVED tạo file rác trên S3. | Map sang `CATALOG_GALLERY_CONFLICT` và kiểm tra điều kiện sản phẩm trước khi copy S3. |
-| **P1** | **Còn tồn tại** | **Voucher `hasGrant` chặn `perCustomerUsageLimit > 1` & gom mã lỗi chung** | `AdminVoucherServiceImpl.java`, `AdminVoucherException.java`, `AdminCustomerException.java` | Không thể cấp lần 2 cho cùng khách dù `perCustomerUsageLimit > 1` và lượt đầu đã dùng; mọi lỗi voucher chung 1 code `ADMIN_VOUCHER_ERROR`; mọi lỗi customer có `code: null`. | Kiểm tra theo số entitlement `AVAILABLE` / `redeemedCount < perCustomerUsageLimit`; tách mã lỗi riêng theo nghiệp vụ cho Voucher & Customer. |
-| **P2** | **Còn tồn tại** | **Nhóm lỗi vận hành (StoreSettings, Orders, Points, Cancellations)** | `StoreSettingsServiceImpl.java`, `OrderConverter.java`, `OrderCancellationServiceImpl.java:102`, `AdminOrderService.java:59`, `AdminPointsController.java:29-38`, `AdminCancellationRequestController.java:24-78` | - `StoreSettings`: kiểm tra `featuredProductIds` ngoài write transaction (TOCTOU → `500` FK).<br>- `OrderConverter`/`OrderCancellationServiceImpl`: gọi `longValueExact()` có thể crash `500` với `NUMERIC` lớn.<br>- Admin hủy đơn COD dùng điểm ghi `admin_id = NULL` trong `point_ledger`.<br>- `AdminPointsController.view()`: đọc balance và ledger ở 2 transaction riêng (torn read).<br>- `AdminCancellationRequestController`: không giới hạn byte body, không check `415`, trả `404` cho ID chữ. | Đưa reference check vào trong transaction; giữ `BigDecimal`/`BigInteger`; truyền `adminId` khi hoàn điểm COD; gộp `view()` vào 1 transaction `REPEATABLE_READ`; thêm body limit + kiểm tra `415`/`400`. |
-| **P2** | **Còn tồn tại (Blocker cho CSV Import)** | **Thiếu API batch cho CSV Import (`UC-038`)** *(giữ lại làm sau)* | `catalog/controller/admin/*` | Màn `/admin/products/import` đang giữ `LivePendingScreen` trên live mode. *(Review Moderation `UC-050` đã được team chốt loại bỏ khỏi scope.)* | Thống nhất contract & bổ sung endpoint CSV batch (hoặc cho FE chạy import tuần tự) khi team triển khai `UC-038`. |
-| **P3** | **MỚI PHÁT HIỆN + Còn tồn tại** | **CORS thiếu `Content-Disposition` & nhất quán kỹ thuật khác** | `SharedCorsConfiguration.java:17`, `AdminOrderQueries.java`, `AdminOrderService.java:48`, `CatalogSecurityConfiguration.java:23` | - **Mới:** `SharedCorsConfiguration` chỉ expose `Authorization, Location`, chưa expose `Content-Disposition` cho `/api/admin/sales/statistics/export` (FE đã tự fallback tên file `sales-statistics-...csv`).<br>- `findTransitions` thiếu `ORDER BY`; admin order detail trả `imageUrl: null`; `/api/admin/sales/**` chưa có trong CSRF ignore; `BehaviorOverview` chỉ trả product UUID (không có tên SP); `SharedCorsConfiguration` dùng wildcard `*`. | Thêm `"Content-Disposition"` vào `setExposedHeaders`, bổ sung `ORDER BY transitioned_at ASC, id ASC`, `productName` trong behavior overview, và siết `allowedOrigins` cho production. |
+Đối chiếu tĩnh với `Backend-SWE/main` tại `61daa0c`. Toàn bộ 16 mục `BE-01` → `BE-16` đã được tạo GitHub issue trên `Adiff-git/Backend-SWE` (`#41` → `#55`, `#59`, tương ứng bản ghi chi tiết tại `tasks/merge-readiness/backend-issues.md`). Tên file Java tính từ `demo/src/main/java/com/example/demo/`, migration từ `demo/src/main/resources/db/migration/`.
+
+#### Các vấn đề P1 cần xử lý trước khi vận hành đầy đủ
+
+**BE-01 (`#41`) · P1 · Không thể đưa đơn mới tới bước giao hàng bằng API Admin**
+
+- COD bắt đầu ở `PENDING`. VNPay đã xác nhận thanh toán tạo đơn `CONFIRMED` theo `CreateOrderCommand.java:26` và `PaymentQuote.java:50`. `AdminOrderStatusRequest.java:8–13` chỉ nhận `CANCELLED` hoặc `COMPLETED`. Để hoàn tất một đơn chưa hoàn tất, `OrderValidator.java:75–92` yêu cầu trạng thái `SHIPPING`. Ràng buộc trong `V33__admin_order_transitions.sql:8–9` cũng thiếu bước đưa đơn sang `SHIPPING`.
+- **Ảnh hưởng** Admin có thể xử lý hủy nhưng không thể hoàn thành luồng giao hàng chỉ qua API hiện tại. Không bật nút hoàn tất cho đơn `PENDING` hay `CONFIRMED` để né quy tắc.
+- **Tiêu chí nghiệm thu** Chốt các bước chuyển theo UC-044 với bên nghiệp vụ. Nếu Admin chịu trách nhiệm giao hàng, cập nhật đồng thời DTO, xử lý nghiệp vụ, ràng buộc DB và lịch sử chuyển trạng thái. Kiểm thử từ lúc tạo đơn COD và VNPay tới `COMPLETED`, kể cả từ chối chuyển sai thứ tự.
+
+**BE-02 (`#42`) · P1 · Tồn kho Admin chưa tính lượng hàng VNPay đang giữ**
+
+- `inventory/repository/AdminInventoryReadRepository.java:86–91` tính khả dụng bằng `stock - reserved`. `inventory/service/AdminInventoryMutationService.java:87–99` chỉ kiểm tra sàn `reserved`. Trong khi đó `inventory/service/impl/InventoryServiceImpl.java:50–56,114–120` trừ cả số lượng trong `checkout_holds` đang `ACTIVE`.
+- **Ví dụ kiểm thử** Với tồn 10, đã đặt 3 và đang giữ 4, Admin tính còn 7, khách hàng thấy 3. Điều chỉnh giảm 4 vẫn qua kiểm tra sàn hiện tại dù chỉ còn 6 để đáp ứng tổng nhu cầu 7.
+- **Tiêu chí nghiệm thu** Dùng cùng quy tắc khả dụng cho đọc và ghi, kiểm tra lượng giữ trong giao dịch điều chỉnh kho. Kiểm thử khi phát sinh, giải phóng hoặc xác nhận giữ hàng đồng thời. Trước khi sửa, đối chiếu các phiên thanh toán đang chờ nếu cần giảm tồn kho.
+
+**BE-11 (`#51`) · P1 · Cài đặt cửa hàng cho phép tắt hết mọi phương thức thanh toán khả dụng**
+
+- `checkout/payment/PaymentMethodCatalog.java:21–29` chỉ trả về `VNPAY` khi cổng đã cấu hình (`integrationAvailable == true`), nhưng `StoreSettingsValidator.java:82–106` và `StoreSettingsServiceImpl.java:110–126` chỉ kiểm tra có ít nhất một phương thức `enabled == true` trong payload (không kiểm tra `integrationAvailable` và không kiểm tra lại tập đang bật trong DB sau partial update). Trên môi trường chưa cấu hình VNPay, tắt `COD` và bật `VNPAY` vẫn lưu `200 OK`, làm `listActive()` rỗng và chặn hoàn toàn checkout.
+- **Lưu ý Frontend:** Đã chặn trên UI/validator (`LiveSettingsScreen.jsx`, `adminErrors.js`) tại `d0a15da`, nhưng Backend vẫn cần kiểm tra trong transaction `replaceSettings()` sau `updateActiveFlags()`.
+
+**BE-12 (`#52`) · P1 · Cấu hình Google OAuth redirect URI và CORS mặc định của Identity không khớp Frontend**
+
+- `application-local.properties:22–24` mặc định `allowed-origins=http://localhost:3000` và redirect URI `/auth/success`, `/auth/failure` (`.env.local` cũng đang dùng `/auth/success`, `/auth/failure`), trong khi Frontend chạy cổng `5173` với route `/auth/google/callback` và `/auth/google/error` (`App.jsx:48–49`). Ngoài ra `IdentitySecurityConfiguration.java:19–47` ghi đè `SharedCorsConfiguration` bằng `properties.getAllowedOrigins()`, chặn CORS mặc định cho cụm endpoint Identity khi gọi từ `5173`.
+
+#### Lỗi và sai lệch đã xác định qua mã nguồn
+
+| Mã (Issue) | Mức | Bằng chứng và tác động | Hướng xử lý và kiểm tra |
+|---|---|---|---|
+| BE-03 (`#43`) | P2 | `CatalogTaxonomyQueries.java:35` chỉ xét sản phẩm và danh mục con. `V52__voucher_category_reference.sql:2` thêm khóa ngoại từ voucher với `ON DELETE RESTRICT`. `AdminCatalogErrorSupport.java:26–28,53–73` thiếu ánh xạ khóa ngoại này. Xóa danh mục chỉ còn voucher tham chiếu có thể rơi vào lỗi 500. | Kiểm tra tham chiếu voucher trước khi xóa và ánh xạ vi phạm FK sang `409 CATALOG_DEPENDENCY_CONFLICT`. Test cả trường hợp voucher được tạo đồng thời. |
+| BE-04 (`#44`) | P2 | `UploadStateConflictException.java:5–6` trả 409 không có mã riêng. `AdminCatalogErrorSupport.java:37–40` gán mặc định `CATALOG_DEPENDENCY_CONFLICT`, khiến thông báo về quan hệ danh mục dễ gây hiểu nhầm. | Cấp mã riêng cho xung đột trạng thái ảnh và kiểm tra thông báo tại Gallery. |
+| BE-05 (`#45`) | P2 | Khi Admin hủy COD, `AdminOrderService.java:59` gọi luồng khách hàng. `OrderServiceImpl.java:83` truyền `null` vào trường người thực hiện hoàn điểm. Lịch sử đơn có actor nhưng sổ điểm thiếu thông tin này. | Truyền ID Admin khi hoàn điểm do Admin hủy. Kiểm thử riêng trường hợp khách tự hủy và kiểm tra không hoàn hai lần. |
+| BE-06 (`#46`) | P2 | `AdminPointsController.java:29–35` đọc số dư và sổ cái qua hai lời gọi độc lập. `PointWalletServiceImpl.java:27–33` mở giao dịch đọc riêng. Khi có giao dịch xen giữa, hai phần có thể lệch thời điểm. | Đọc trong một snapshot nhất quán và kiểm thử đồng thời với rút tiền. |
+| BE-07 (`#47`) | P2 | `InactiveAccountPurgeService.java:49–76` dùng tên thay thế cố định `deleted-<id>`. `V4__create_users.sql:5,14` yêu cầu tên duy nhất không phân biệt hoa thường. Tên trùng có thể làm rollback cả giao dịch ẩn danh và lần thử lại tiếp tục thất bại. | Dùng định danh tránh trùng. Test xung đột tên, chạy lại tác vụ, giữ nguyên ID và lịch sử giao dịch của cả hai tài khoản. |
+| BE-08 (`#48`) | P3 | `SharedCorsConfiguration.java:17` chỉ expose `Authorization` và `Location`. Khi tải CSV khác origin, JavaScript có thể không đọc được tên file do server đặt. | Expose `Content-Disposition` và kiểm tra từ trình duyệt khác origin. Frontend đã có tên dự phòng ở mục 3.3.I. |
+| BE-09 (`#49`) | Decision | Chính sách khôi phục sau 30 ngày & xử lý tài khoản hết hạn còn đơn hàng/hoàn tiền/số dư chưa thống nhất (`AccountDeactivationApiIT.java:32–46`, `InactiveAccountPurgeService.java:34–76`). | Chốt thời điểm mất quyền khôi phục và điều kiện hoãn cleanup; đồng bộ BE, FE và tài liệu nghiệp vụ. |
+| BE-10 (`#50`) | Decision | `AdminOrderService.java:51–73` chặn Admin hủy trực tiếp đơn `VNPAY` (`409 Conflict`), chỉ cho hủy khi khách tự tạo yêu cầu hủy. | Thống nhất cho phép Admin hủy trực tiếp đơn VNPay hợp lệ kèm hoàn điểm idempotent về ví và đồng bộ yêu cầu hủy đang mở (nếu có). |
+| BE-13 (`#53`) | P2 | `PasswordResetTokenService.java:38–50` không kiểm tra `emailVerifiedAt == null` và `password == null`, cho phép đặt lại mật khẩu qua email chưa xác thực hoặc bỏ qua Google OIDC re-auth (`InitialPasswordServiceImpl.java:37–42`). | Bắt buộc `emailVerifiedAt != null` và chặn tài khoản Google-only chưa có mật khẩu (theo chính sách) + thêm test `PasswordResetApiIT`. |
+| BE-14 (`#54`) | P2 | `AdminSalesCsvExporter.java:50–55,112–120` đưa 6 chỉ số tăng trưởng `pct(...)` qua `cell()`, thêm tiền tố `'` vào số âm (vd. `'-15.50`) làm hỏng dữ liệu số trong CSV. | Tách helper xuất ô số hoặc miễn trừ chuỗi số hợp lệ khỏi quy tắc thêm `'`; giữ chống formula injection cho trường văn bản. |
+| BE-15 (`#55`) | P2 | `OrderCancellationServiceImpl.java:115–116` thiếu kiểm tra ký tự NUL (`\u0000`) trong lý do từ chối yêu cầu hủy đơn → lỗi UTF-8 từ PostgreSQL (HTTP `500`). | Bổ sung kiểm tra `normalized.indexOf('\0') >= 0` và ném `InvalidOrderRequestException` (`400`). |
+| BE-16 (`#59`) | P2 | Backend chưa có API nhập sản phẩm hàng loạt từ CSV (`UC-038`, phần còn lại của `#20`), nên `/admin/products/import` đang giữ `LivePendingScreen`. | Bổ sung API batch CSV import (dry-run validation + commit an toàn/idempotent) cho `ROLE_ADMIN`. |
+
+#### Các mục cũ cần tái hiện hoặc chốt hợp đồng
+
+| Phạm vi | Kết luận sau đối chiếu | Hành động tiếp theo |
+|---|---|---|
+| Chi tiết đơn | `AdminOrderService.java:43–49` trả payment và danh sách `transitions` riêng. Chưa ghép `cancellationRequest`, `creditedVnd` và timeline như phía khách hàng. `AdminOrderQueries.java:71–75` thiếu `ORDER BY`. | Dùng màn yêu cầu hủy để xem quyết định. Chốt dữ liệu cần hiển thị, thứ tự lịch sử và yêu cầu ảnh sản phẩm trước khi mở rộng DTO. |
+| Tài khoản Admin | Flyway V6 tạo role USER. `tools/demo-bootstrap/endpoint_fixtures.py:38–39` tạo ADMIN cho môi trường demo. `AuthSecurityConfiguration.java:122` yêu cầu quyền hồ sơ cho `/api/me`. Admin thuần có thể nhận 403 nhưng vẫn qua kiểm tra quyền Admin ở mục 3.1. | Chuẩn bị quy trình cấp quyền khi chỉ chạy migration. Không coi 403 hồ sơ là lỗi đăng nhập nếu API Admin trả 200. |
+| Biến thể sản phẩm lưu trữ | `AdminVariantServiceImpl.java:67–74,108` cho phép bật lại biến thể và `AdminVariantServiceIT.java:34` có kiểm tra hành vi này. | Xác nhận quy tắc với đội Catalog trước khi yêu cầu đổi thành 409. |
+| Cấp voucher | `AdminVoucherRepository.java:104–107` kiểm tra mọi lần cấp trước đó. `AdminVoucherServiceImpl.java:114` trả 409 nếu đã cấp. Giới hạn số lượt sử dụng và quyền cấp lại là hai quy tắc riêng. | Chốt chính sách cấp lại sau khi dùng hết. Cân nhắc mã lỗi chi tiết hơn cho voucher và khách hàng thay cho mã chung hoặc thiếu mã. |
+| Tệp ảnh sau khi gắn thất bại | `AdminGalleryServiceImpl.java:49–58` gọi chuẩn bị ảnh trước khi kiểm tra phiên bản và trạng thái. `CatalogImageAttachmentPreparer.java:36–43` sao chép và lưu checkpoint. | Kiểm tra cơ chế dọn tệp sau khi giao dịch thất bại trước khi kết luận có tệp tồn dư vĩnh viễn. |
+| Sản phẩm nổi bật | `StoreSettingsServiceImpl.java:96–109,198–204` kiểm tra sản phẩm đã xuất bản trước giao dịch ghi. Khóa phiên bản cấu hình không tự bảo đảm trạng thái sản phẩm còn đúng. | Test thay đổi trạng thái sản phẩm giữa kiểm tra và lưu, xác định mã trả về. Không mặc định xảy ra lỗi FK 500. |
+| Số tiền lớn | `OrderConverter.java:55` và `OrderCancellationServiceImpl.java:102` dùng `longValueExact()`. Luồng tạo đơn cũng chuyển sang `long` tại `OrderCreationRepositoryImpl.java:33`. | Kiểm thử biên từ checkout tới hoàn điểm. Chưa chứng minh đơn vượt giới hạn có thể đi qua toàn bộ luồng. |
+| HTTP và yêu cầu hủy | `AdminCancellationRequestController.java:53–78` đọc toàn bộ body, tự parse lý do và trả 404 cho ID sai định dạng. `ApiErrorFactory.java:33–37` chỉ xử lý 415 cho một số đường dẫn. Các controller có thể áp dụng handler riêng. | Kiểm thử từng endpoint với body trống, sai kiểu dữ liệu, sai phương thức và ID không hợp lệ. Chưa xác nhận lại các báo cáo 500 cũ. |
+| Báo cáo và CSV Import | Behavior Overview trả UUID sản phẩm. Import hàng loạt UC-038 chưa có API live trong phạm vi kiểm tra. | Chốt nhu cầu tên sản phẩm và contract import riêng. Xuất CSV doanh số vẫn hoạt động. |
+| Khôi phục tài khoản | Thời hạn mặc định 30 ngày xác định lúc đủ điều kiện dọn dữ liệu. `AccountDeactivationApiIT.java:32–46` cho phép khôi phục sau 31 ngày nếu tác vụ chưa chạy. UC-011 PA4 còn để mở chính sách đơn hàng và hoàn tiền đang xử lý. | Chốt thời điểm kết thúc quyền khôi phục và điều kiện hoãn dọn dữ liệu. Không cam kết ngày xóa cố định trên UI. Tách quyết định này khỏi lỗi trùng tên BE-07. |
 
 ---
 
@@ -840,8 +867,8 @@ Mở **DevTools (F12) → Console & Network** trước khi test trên `http://lo
    - Kiểm tra **Request Payload → View source** (không chỉ xem bản Parsed): rất quan trọng để xác minh số lớn (`ExactJsonNumber`) được gửi là **số JSON thô** (không có ngoặc kép), còn `expectedVersion` / `delta` là **chuỗi JSON** (có ngoặc kép).
    - Kiểm tra **Response**: đọc `code`, `detail`, `violations[]`, `fieldErrors` để đối chiếu trực tiếp với `formatAdminError` trong `src/features/admin/adminErrors.js`.
 2. **Application Tab (Storage):**
-   - `sessionStorage` (khi không tick *"Ghi nhớ"*) hoặc `localStorage` (khi tick *"Ghi nhớ"*) chỉ lưu `refreshToken` và `authSessionMarker`.
-   - `accessToken` **không bao giờ lưu vào Storage** (chỉ nằm trong RAM của `tokenStore.js`), nên khi bấm F5 reload trang, sẽ thấy 1 request đầu tiên nhận `401` → tự gọi `POST /api/auth/refresh` → retry request ban đầu thành `200` (đây là hành vi bình thường).
+   - Phiên theo tab dùng `sessionStorage`, phiên ghi nhớ dùng `localStorage`. Khi hai tài khoản cùng tồn tại, `authTabOnly` ngăn tab vừa đăng xuất tự nhận tài khoản đã ghi nhớ. Không sao chép giá trị token vào log hoặc issue.
+   - Access token chỉ nằm trong RAM. Sau F5, request có thể gặp `401` rồi được gửi lại một lần. Các thao tác không cho phép gửi lại có thể làm mới phiên trước khi gửi. Xem mục 2.2.
 3. **Backend & DB Logs (khi nghi ngờ lỗi phía server):**
    ```powershell
    # Xem log Spring Boot realtime

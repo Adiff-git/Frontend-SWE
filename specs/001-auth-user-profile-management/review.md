@@ -71,3 +71,11 @@ The functional group has been verified end-to-end across all architectural tiers
 ## 4. Final Recommendation
 
 All acceptance criteria defined in [spec.md](spec.md) and tasks in [tasks.md](tasks.md) have been implemented, tested, and validated. The functional group is complete, robust, and ready for final submission and demonstration.
+
+---
+
+## 5. Companion Post-`001` Spec Kit Extensions (2026-12-17 Audit)
+
+Subsequent Frontend authentication recovery, reauthenticated account security (`EMAIL_CHANGE`, `CONNECT_GOOGLE`, `INITIAL_PASSWORD`, deactivation), `SESSION_RECOVERY_REQUIRED` guards, pure `ROLE_ADMIN` login routing, and the live Admin Portal (`LiveAdminWorkspace`) are documented and audited in:
+- [004-auth-recovery-security-admin-routing/review.md](../004-auth-recovery-security-admin-routing/review.md)
+- [005-admin-portal-management/review.md](../005-admin-portal-management/review.md)

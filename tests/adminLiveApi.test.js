@@ -412,6 +412,16 @@ test('adminOrders APIs follow strict query params and status transition payloads
     assert.equal(call.pathname, '/api/admin/orders/42');
     assert.equal(call.search, '');
 
+    await updateAdminOrderStatus(42, { status: 'CONFIRMED', reason: 'ignored' });
+    call = calls.at(-1);
+    assert.deepEqual(call.body, { status: 'CONFIRMED' });
+    assert.equal('reason' in call.body, false);
+
+    await updateAdminOrderStatus(42, { status: 'SHIPPING', reason: 'ignored' });
+    call = calls.at(-1);
+    assert.deepEqual(call.body, { status: 'SHIPPING' });
+    assert.equal('reason' in call.body, false);
+
     await updateAdminOrderStatus(42, { status: 'COMPLETED', reason: 'should be stripped' });
     call = calls.at(-1);
     assert.equal(call.method, 'PATCH');
@@ -606,12 +616,48 @@ test('adminErrors date helpers produce UTC ISO instants with from < to for same-
 });
 
 test('admin domain guards, validators, and localized error codes enforce backend invariants', () => {
-  assert.deepEqual(getOrderAllowedActions('PENDING'), { canComplete: false, canCancel: true, requiresCancellationRequest: false });
-  assert.deepEqual(getOrderAllowedActions('CONFIRMED'), { canComplete: false, canCancel: true, requiresCancellationRequest: false });
-  assert.deepEqual(getOrderAllowedActions('SHIPPING'), { canComplete: true, canCancel: false, requiresCancellationRequest: false });
-  assert.deepEqual(getOrderAllowedActions('COMPLETED'), { canComplete: false, canCancel: false, requiresCancellationRequest: false });
-  assert.deepEqual(getOrderAllowedActions('CANCELLED'), { canComplete: false, canCancel: false, requiresCancellationRequest: false });
-  assert.deepEqual(getOrderAllowedActions('FAILED'), { canComplete: false, canCancel: false, requiresCancellationRequest: false });
+  assert.deepEqual(getOrderAllowedActions('PENDING'), {
+    canConfirm: true,
+    canShip: false,
+    canComplete: false,
+    canCancel: true,
+    requiresCancellationReason: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('CONFIRMED'), {
+    canConfirm: false,
+    canShip: true,
+    canComplete: false,
+    canCancel: true,
+    requiresCancellationReason: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('SHIPPING'), {
+    canConfirm: false,
+    canShip: false,
+    canComplete: true,
+    canCancel: false,
+    requiresCancellationReason: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('COMPLETED'), {
+    canConfirm: false,
+    canShip: false,
+    canComplete: false,
+    canCancel: false,
+    requiresCancellationReason: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('CANCELLED'), {
+    canConfirm: false,
+    canShip: false,
+    canComplete: false,
+    canCancel: false,
+    requiresCancellationReason: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('FAILED'), {
+    canConfirm: false,
+    canShip: false,
+    canComplete: false,
+    canCancel: false,
+    requiresCancellationReason: false,
+  });
 
   assert.equal(canGrantVoucher({ status: 'ACTIVE' }), true);
   assert.equal(canGrantVoucher({ status: 'SCHEDULED' }), false);
@@ -2050,21 +2096,34 @@ test('sales statistics & CSV export, order VNPAY guards, voucher categoryId, and
     tokens.clear();
   }
 
-  // Order allowed actions block direct cancel for VNPAY
-  assert.deepEqual(getOrderAllowedActions('CONFIRMED', 'COD'), {
+  // Order allowed actions support PENDING -> CONFIRMED -> SHIPPING -> COMPLETED and direct VNPAY cancel (BE-01, BE-10)
+  assert.deepEqual(getOrderAllowedActions('PENDING', 'COD'), {
+    canConfirm: true,
+    canShip: false,
     canComplete: false,
     canCancel: true,
-    requiresCancellationRequest: false,
+    requiresCancellationReason: false,
+  });
+  assert.deepEqual(getOrderAllowedActions('CONFIRMED', 'COD'), {
+    canConfirm: false,
+    canShip: true,
+    canComplete: false,
+    canCancel: true,
+    requiresCancellationReason: false,
   });
   assert.deepEqual(getOrderAllowedActions('CONFIRMED', 'VNPAY'), {
+    canConfirm: false,
+    canShip: true,
     canComplete: false,
-    canCancel: false,
-    requiresCancellationRequest: true,
+    canCancel: true,
+    requiresCancellationReason: true,
   });
   assert.deepEqual(getOrderAllowedActions('SHIPPING', 'VNPAY'), {
+    canConfirm: false,
+    canShip: false,
     canComplete: true,
     canCancel: false,
-    requiresCancellationRequest: false,
+    requiresCancellationReason: false,
   });
 
   // Voucher categoryId in create, patch, and frozen guard

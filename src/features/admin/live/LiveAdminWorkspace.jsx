@@ -300,7 +300,6 @@ export default function LiveAdminWorkspace() {
       <div className="route-guard" role="alert">
         <div className="route-guard__card">
           <h2>Yêu cầu đăng nhập quản trị viên</h2>
-          <p>Khu vực quản trị kết nối API thật yêu cầu tài khoản có quyền ROLE_ADMIN.</p>
           <div className="route-guard__actions">
             <Link className="admin-link-button" to="/login" state={{ from: location }}>
               Đăng nhập

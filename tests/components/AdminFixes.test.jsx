@@ -8,6 +8,7 @@ import { makeAuthValue } from '../mocks/authFixtures.js';
 import { LiveAdminContext } from '../../src/features/admin/live/liveAdminContext.js';
 import { resetAllPendingCashOutCommands } from '../../src/features/admin/live/pendingCashOutCommands.js';
 import LiveCustomersScreen from '../../src/features/admin/live/LiveCustomersScreen.jsx';
+import LiveOrdersScreen from '../../src/features/admin/live/LiveOrdersScreen.jsx';
 import LiveVouchersScreen from '../../src/features/admin/live/LiveVouchersScreen.jsx';
 import LiveSettingsScreen from '../../src/features/admin/live/LiveSettingsScreen.jsx';
 
@@ -20,6 +21,8 @@ vi.mock('../../src/api/adminCustomers', () => ({
 
 vi.mock('../../src/api/adminOrders', () => ({
   listAdminOrders: vi.fn().mockResolvedValue({ items: [], totalElements: 0, page: 0, size: 10, totalPages: 0 }),
+  getAdminOrder: vi.fn(),
+  updateAdminOrderStatus: vi.fn(),
 }));
 
 vi.mock('../../src/api/adminPoints', async (importOriginal) => {
@@ -48,6 +51,7 @@ vi.mock('../../src/api/adminCatalog', () => ({
 }));
 
 import { getAdminCustomer } from '../../src/api/adminCustomers';
+import { getAdminOrder, updateAdminOrderStatus } from '../../src/api/adminOrders';
 import { getAdminCustomerPoints, cashOutAdminCustomerPoints } from '../../src/api/adminPoints';
 import { getAdminStoreSettings, replaceAdminStoreSettings } from '../../src/api/adminStoreSettings';
 
@@ -245,4 +249,91 @@ it('LiveSettingsScreen blocks saving when only unconfigured payment methods rema
 
   expect(await screen.findByText(/phương thức thanh toán đã sẵn sàng tích hợp/i)).toBeInTheDocument();
   expect(replaceAdminStoreSettings).not.toHaveBeenCalled();
+});
+
+it('LiveOrdersScreen supports PENDING -> CONFIRMED -> SHIPPING progression and requires reason for direct VNPAY cancel', async () => {
+  const user = userEvent.setup();
+  const notify = vi.fn();
+
+  const orderFixtures = {
+    '501': {
+      customer: { id: 10, displayName: 'Khách COD' },
+      order: {
+        id: 501,
+        orderNumber: 'ORD-501',
+        status: 'PENDING',
+        placedAt: '2026-12-16T08:00:00Z',
+        items: [],
+        merchandiseTotal: { amount: 100000 },
+        voucherDiscount: { amount: 0 },
+        shippingFee: { amount: 0 },
+        payableTotal: { amount: 100000 },
+        payment: { method: 'COD', status: 'UNPAID', amountVnd: 100000 },
+      },
+      transitions: [],
+    },
+    '502': {
+      customer: { id: 11, displayName: 'Khách VNPay' },
+      order: {
+        id: 502,
+        orderNumber: 'ORD-502',
+        status: 'CONFIRMED',
+        placedAt: '2026-12-16T09:00:00Z',
+        items: [],
+        merchandiseTotal: { amount: 250000 },
+        voucherDiscount: { amount: 0 },
+        shippingFee: { amount: 0 },
+        payableTotal: { amount: 250000 },
+        payment: { method: 'VNPAY', status: 'PAID', amountVnd: 250000 },
+      },
+      transitions: [],
+    },
+  };
+  getAdminOrder.mockImplementation((id) => Promise.resolve(orderFixtures[String(id)]));
+  updateAdminOrderStatus.mockResolvedValue({});
+
+  const { unmount } = renderWithProviders(
+    <LiveAdminContext.Provider value={{ notify, notice: null }}>
+      <Routes>
+        <Route path="/admin/orders/:orderId" element={<LiveOrdersScreen />} />
+      </Routes>
+    </LiveAdminContext.Provider>,
+    {
+      initialEntries: ['/admin/orders/501'],
+      authValue: makeAuthValue({ generation: 11 }),
+    },
+  );
+
+  await user.click(await screen.findByRole('button', { name: /Xác nhận đơn hàng/i }));
+  await user.click(screen.getByRole('button', { name: /^Xác nhận$/i }));
+  await waitFor(() => {
+    expect(updateAdminOrderStatus).toHaveBeenCalledWith('501', { status: 'CONFIRMED', reason: undefined });
+  });
+  unmount();
+
+  renderWithProviders(
+    <LiveAdminContext.Provider value={{ notify, notice: null }}>
+      <Routes>
+        <Route path="/admin/orders/:orderId" element={<LiveOrdersScreen />} />
+      </Routes>
+    </LiveAdminContext.Provider>,
+    {
+      initialEntries: ['/admin/orders/502'],
+      authValue: makeAuthValue({ generation: 12 }),
+    },
+  );
+
+  expect(await screen.findByRole('button', { name: /Chuyển sang đang giao/i })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /Hủy đơn hàng/i }));
+  await user.click(screen.getByRole('button', { name: /Xác nhận hủy đơn/i }));
+  expect(await screen.findByText(/Đơn hàng VNPay yêu cầu nhập lý do hủy/i)).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText(/Lý do hủy/i), 'Hết hàng tồn kho');
+  await user.click(screen.getByRole('button', { name: /Xác nhận hủy đơn/i }));
+  await waitFor(() => {
+    expect(updateAdminOrderStatus).toHaveBeenCalledWith('502', {
+      status: 'CANCELLED',
+      reason: 'Hết hàng tồn kho',
+    });
+  });
 });
