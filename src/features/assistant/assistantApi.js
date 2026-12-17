@@ -45,6 +45,14 @@ export function normalizePendingAction(item) {
   };
 }
 
+const INTERNAL_CATALOG_NOTICE_RE =
+  /^(?:Đã tra cứu Backend:[^\n]*|Một số dữ liệu đã được tra cứu từ Backend,[^\n]*|Chưa thể truy cập catalog để kiểm tra\.[^\n]*)(?:\r?\n)+/;
+
+export function stripInternalCatalogNotice(rawAnswer) {
+  if (typeof rawAnswer !== 'string') return '';
+  return rawAnswer.replace(INTERNAL_CATALOG_NOTICE_RE, '').trimStart();
+}
+
 const QUICK_REPLY_SUFFIX_RE =
   /(?:^|(?<=[.?!…])\s+)(?:[-*]\s*)?(?:\*\*)?(?:gợi ý chọn nhanh|lựa chọn nhanh)(?:\*\*)?\s*:\s*(.+)$|(?:^|\s+)\[\[?\s*QUICK_REPLIES\s*:\s*(.+?)\s*\]?\]$/i;
 
@@ -108,7 +116,8 @@ export function normalizeAssistantResponse(data) {
   const pendingActions = Array.isArray(rawActions)
     ? rawActions.map(normalizePendingAction).filter(Boolean).slice(0, MAX_PENDING_ACTIONS)
     : [];
-  const extracted = extractQuickRepliesFromAnswer(data.answer);
+  const cleanedAnswer = stripInternalCatalogNotice(data.answer);
+  const extracted = extractQuickRepliesFromAnswer(cleanedAnswer || data.answer);
   const rawQuickReplies = data.quickReplies ?? data.quick_replies;
   const explicitQuickReplies = Array.isArray(rawQuickReplies)
     ? parseQuickReplyItems(rawQuickReplies)
@@ -127,7 +136,10 @@ export function normalizeAssistantResponse(data) {
   };
 }
 
-export async function executePendingAction(action, { useMock = isMockAssistantEnabled() } = {}) {
+export async function executePendingAction(
+  action,
+  { useMock = isMockAssistantEnabled(), selectOnlyThisItem = false } = {},
+) {
   if (!action) throw new ApiError(400, 'Hành động không hợp lệ.');
   if (action.actionType === 'PLACE_ORDER') {
     return { navigateTo: '/checkout', state: action.payload };
@@ -136,7 +148,24 @@ export async function executePendingAction(action, { useMock = isMockAssistantEn
     return { ok: true, mocked: true };
   }
   if (action.actionType === 'ADD_TO_CART') {
-    return api.post('/api/me/cart/items', action.payload);
+    if (selectOnlyThisItem) {
+      await api.put('/api/me/cart/selection', { selected: false });
+    }
+    const cart = await api.post('/api/me/cart/items', action.payload);
+    if (selectOnlyThisItem && Array.isArray(cart?.items)) {
+      const targetVariantId = String(
+        action.payload?.productVariantId ?? action.payload?.product_variant_id ?? '',
+      );
+      const matched = cart.items.find(
+        (item) => String(item?.productVariantId ?? item?.variantId ?? '') === targetVariantId,
+      );
+      if (matched?.id && matched.selected === false) {
+        await api.put(`/api/me/cart/items/${encodeURIComponent(matched.id)}/selection`, {
+          selected: true,
+        });
+      }
+    }
+    return cart;
   }
   if (action.actionType === 'APPLY_VOUCHER') {
     return api.put('/api/me/cart/voucher', action.payload);
@@ -179,7 +208,8 @@ export async function consumeAssistantSseStream(stream, { onDelta } = {}) {
     if (eventName === 'delta' && typeof parsed?.delta === 'string') {
       accumulated += parsed.delta;
       if (typeof onDelta === 'function') {
-        onDelta(extractQuickRepliesFromAnswer(accumulated).answer);
+        const cleaned = stripInternalCatalogNotice(accumulated);
+        onDelta(extractQuickRepliesFromAnswer(cleaned).answer);
       }
     } else if (eventName === 'done') {
       finalPayload = parsed;
@@ -269,7 +299,7 @@ async function fetchChatWithOptionalStream(payload, { signal, onDelta }) {
 }
 
 export async function sendAssistantMessage(
-  { message, sessionId = null, history = [] },
+  { message, sessionId = null, history = [], images = [] },
   { signal, attempt = 0, useMock = isMockAssistantEnabled(), onDelta } = {},
 ) {
   if (useMock) {
@@ -298,6 +328,7 @@ export async function sendAssistantMessage(
       message,
       sessionId,
       history: history.slice(-MAX_CHAT_HISTORY_MESSAGES),
+      ...(Array.isArray(images) && images.length > 0 ? { images: images.slice(0, 2) } : {}),
     };
     if (typeof onDelta === 'function' && typeof fetch === 'function') {
       return await fetchChatWithOptionalStream(payload, {

@@ -89,6 +89,8 @@ function ChatWidget() {
   const [actionStates, setActionStates] = useState({})
   const [batchRunningId, setBatchRunningId] = useState(null)
   const [isNearBottom, setIsNearBottom] = useState(true)
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [checkoutOnlyNewItem, setCheckoutOnlyNewItem] = useState(true)
 
   const panelId = useId()
   const headingId = useId()
@@ -188,10 +190,16 @@ function ChatWidget() {
 
       setMessages((previous) => [...previous, response])
       if (result.sessionId) setSessionId(result.sessionId)
+      const productSummary =
+        result.products?.length > 0
+          ? `\n[Sản phẩm đã gợi ý: ${result.products
+              .map((p) => `#${p.id} ${p.name}`)
+              .join('; ')}]`
+          : ''
       setHistory((previous) => [
         ...previous.slice(-(MAX_CHAT_HISTORY_MESSAGES - 2)),
         { role: 'user', content: turn.content },
-        { role: 'assistant', content: result.answer },
+        { role: 'assistant', content: `${result.answer}${productSummary}` },
       ])
     } catch (error) {
       if (error.name !== 'AbortError') {
@@ -306,10 +314,16 @@ function ChatWidget() {
         if (currentStatus === 'confirmed' || currentStatus === 'cancelled') continue
 
         const action = actions[idx]
+        const actionType = action?.actionType || action?.type
+        const hasCheckoutInBatch = actions.some(
+          (item) => (item.actionType || item.type) === 'PLACE_ORDER',
+        )
         setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'loading' } }))
         try {
-          const outcome = await executePendingAction(action)
-          const actionType = action?.actionType || action?.type
+          const outcome = await executePendingAction(action, {
+            selectOnlyThisItem:
+              actionType === 'ADD_TO_CART' && hasCheckoutInBatch && checkoutOnlyNewItem,
+          })
           if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
             void queryClient?.invalidateQueries({ queryKey: ['cart'] })
           }
@@ -475,7 +489,7 @@ function ChatWidget() {
       <dialog
         ref={dialogRef}
         id={panelId}
-        className="chat-widget__panel"
+        className={`chat-widget__panel${isExpanded ? ' chat-widget__panel--expanded' : ''}`}
         aria-labelledby={headingId}
         onCancel={(event) => {
           event.preventDefault()
@@ -503,6 +517,15 @@ function ChatWidget() {
               Làm mới
             </button>
           )}
+          <button
+            type="button"
+            className="chat-widget__expand"
+            aria-label={isExpanded ? 'Thu gọn khung trò chuyện' : 'Mở rộng khung trò chuyện'}
+            title={isExpanded ? 'Thu gọn' : 'Mở rộng'}
+            onClick={() => setIsExpanded((prev) => !prev)}
+          >
+            {isExpanded ? 'Thu gọn' : 'Mở rộng'}
+          </button>
           <button
             type="button"
             className="chat-widget__close"
@@ -624,6 +647,22 @@ function ChatWidget() {
                     <div className="chat-widget__actions-wrap">
                       {unsettledActions.length >= 2 && (
                         <div className="chat-widget__express-bar">
+                          {hasCheckoutStep &&
+                            message.pendingActions.some(
+                              (item) => (item.actionType || item.type) === 'ADD_TO_CART',
+                            ) && (
+                              <label className="chat-widget__express-scope">
+                                <input
+                                  type="checkbox"
+                                  checked={checkoutOnlyNewItem}
+                                  disabled={isBatchRunning}
+                                  onChange={(e) => setCheckoutOnlyNewItem(e.target.checked)}
+                                />
+                                <span>
+                                  Chỉ thanh toán sản phẩm này (bỏ chọn các món cũ trong giỏ)
+                                </span>
+                              </label>
+                            )}
                           <Button
                             type="button"
                             className="chat-widget__express-btn"
