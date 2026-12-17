@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import useAuth from "../../../hooks/useAuth";
-import { getRecommendations, getCategories, searchProducts } from "./storefrontApi";
+import { getHomepage, getRecommendations, getCategories, searchProducts } from "./storefrontApi";
 
 export default function useStorefront(filters) {
   const { status, user, generation } = useAuth();
@@ -12,6 +12,13 @@ export default function useStorefront(filters) {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+  });
+
+  const homepage = useQuery({
+    queryKey: ["storefrontHomepage"],
+    queryFn: ({ signal }) => getHomepage(signal),
+    gcTime: 0,
+    retry: false,
   });
 
   const categories = useQuery({
@@ -30,6 +37,7 @@ export default function useStorefront(filters) {
   });
 
   return {
+    homepage,
     categories,
     results: filters ? catalog : recommendations,
   };

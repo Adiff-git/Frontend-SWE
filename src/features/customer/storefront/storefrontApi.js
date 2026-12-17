@@ -9,6 +9,11 @@ export const toProductCard = (p) => ({
   category: p.category?.name ?? "",
 });
 
+export async function getHomepage(signal) {
+  const { banners, featuredProducts } = await api.get("/api/homepage", {}, { auth: false, signal });
+  return { banners, featuredProducts: featuredProducts.map(toProductCard) };
+}
+
 async function loadRecommendations(personalized, signal) {
   const path = personalized ? "/api/me/recommendations" : "/api/recommendations";
   const response = await api.get(path, { limit: 10 }, { auth: personalized, signal });
