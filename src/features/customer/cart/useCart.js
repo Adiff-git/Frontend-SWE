@@ -80,7 +80,13 @@ export function useCart() {
       }
     }
   }));
-  const applyVoucherMutation = useMutation(mutationOptions(({ walletEntitlementId }) => applyCartVoucher({ walletEntitlementId })));
+  const applyVoucherMutation = useMutation({
+    ...mutationOptions((selection) => applyCartVoucher(selection)),
+    onError: (error, selection) => {
+      if (!selection.code) onError(error);
+      else setNotice('');
+    },
+  });
   const removeVoucherMutation = useMutation(mutationOptions(() => removeCartVoucher()));
 
   const loadVariants = useCallback(async (productId) => {

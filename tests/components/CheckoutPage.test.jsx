@@ -6,7 +6,7 @@ import CheckoutPage from '../../src/features/customer/checkout/CheckoutPage.jsx'
 import PaymentReturnPage from '../../src/features/customer/checkout/PaymentReturnPage.jsx';
 import { getPayment, verifyReturn } from '../../src/features/customer/checkout/checkoutApi.js';
 import { paymentLink } from '../../src/features/customer/checkout/paymentLink.js';
-import { getCart, listPaymentMethods, placeOrder } from '../../src/features/customer/checkout/checkoutApi.js';
+import { applyVoucher, listVouchers, getCart, listPaymentMethods, placeOrder } from '../../src/features/customer/checkout/checkoutApi.js';
 
 vi.mock('../../src/api/addresses.js', () => ({
   getAddresses: async () => [{ id: 1, recipientName: 'An' }],
@@ -27,7 +27,8 @@ vi.mock('../../src/features/customer/checkout/checkoutApi.js', () => ({
     { id: 2, code: 'CARD', name: 'Thẻ ngân hàng' },
     { id: 1, code: 'COD', name: 'Thanh toán khi nhận hàng' },
   ]),
-  listVouchers: async () => ({ items: [] }),
+  applyVoucher: vi.fn(),
+  listVouchers: vi.fn(async () => ({ items: [] })),
   placeOrder: vi.fn(),
 }));
 
@@ -174,4 +175,36 @@ it('blocks checkout when no payment methods are available', async () => {
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toHaveTextContent('chưa có phương thức thanh toán');
   expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ })).toBeDisabled();
+});
+
+it('refreshes the wallet and preserves the discount after a rejected replacement', async () => {
+  const user = userEvent.setup();
+  const voucher = { walletEntitlementId: 7, code: 'SAVE', applicable: true, minimumSubtotal: { amount: 0 }, discountValue: 20000 };
+  listVouchers.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [voucher] });
+  applyVoucher.mockResolvedValueOnce({
+    ...await getCart(), voucher, voucherDiscount: { amount: 20000 }, finalTotal: { amount: 80000 },
+  }).mockRejectedValueOnce({ code: 'VOUCHER_CODE_INVALID' });
+  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  const input = await screen.findByLabelText('Mã giảm giá');
+  await user.type(input, 'save{Enter}');
+  expect(applyVoucher).toHaveBeenCalledWith({ code: 'save' });
+  const option = await screen.findByRole('radio', { name: /SAVE/ });
+  expect(option).toBeChecked();
+  await user.type(input, 'bad{Enter}');
+  expect(await screen.findByText(/Mã giảm giá không hợp lệ/)).toBeInTheDocument();
+  expect(input).toHaveValue('bad');
+  expect(option).toBeChecked();
+  expect(screen.getByText('-20.000₫')).toBeInTheDocument();
+});
+
+it('still applies saved vouchers by wallet ID', async () => {
+  const user = userEvent.setup();
+  const voucher = { walletEntitlementId: 9, code: 'OWNED', applicable: true, minimumSubtotal: { amount: 0 }, discountValue: 10000 };
+  listVouchers.mockResolvedValueOnce({ items: [voucher] });
+  applyVoucher.mockResolvedValueOnce({ ...await getCart(), voucher });
+  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  const option = await screen.findByRole('radio', { name: /OWNED/ });
+  await user.click(option);
+  expect(applyVoucher).toHaveBeenLastCalledWith({ walletEntitlementId: 9 });
+  expect(option).toBeChecked();
 });

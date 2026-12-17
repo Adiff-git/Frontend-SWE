@@ -1,0 +1,22 @@
+﻿.voucher-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  max-width: 480px;
+  margin-bottom: 12px;
+}
+.voucher-code input, .voucher-code button {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font: inherit;
+}
+.voucher-code button {
+  background: var(--color-brand-strong);
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+.voucher-code button:disabled { opacity: .55; cursor: default; }
+.voucher-code p { grid-column: 1 / -1; margin: 0; color: var(--color-error); font-size: 14px; }

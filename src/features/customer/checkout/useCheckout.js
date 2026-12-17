@@ -87,17 +87,22 @@ export default function useCheckout() {
 
   const items = (cart?.items ?? []).filter((i) => i.selected && i.purchasable);
 
-  const selectVoucher = useCallback(async (walletEntitlementId) => {
+  const updateVoucher = useCallback(async (selection) => {
       setVoucherBusy(true);
       setError(null);
       try {
-        if (walletEntitlementId == null) {
+        if (selection == null) {
           await removeVoucher();       // 204, no body
           setCart(await getCart());
         } else {
-          setCart(await applyVoucher(walletEntitlementId)); // returns the updated cart
+          setCart(await applyVoucher(selection));
+          if (selection.code) {
+            const wallet = await listVouchers().catch(() => null);
+            if (wallet) setVouchers(wallet.items);
+          }
         }
       } catch (err) {
+        if (selection?.code) throw err;
         setError(toCheckoutError(err));
       } finally {
         setVoucherBusy(false);
@@ -154,7 +159,8 @@ export default function useCheckout() {
     shippingFee, total, online, invalidAmount, validPoints, points, setPoints, maxPoints, balance,
     paymentMethods, paymentMethodId, setPaymentMethodId,
     voucher: cart?.voucher ?? null,
-    loading, submitting, error, vouchers, voucherBusy, selectVoucher,
+    loading, submitting, error, vouchers, voucherBusy, applyCode: updateVoucher,
+    selectVoucher: (id) => updateVoucher(id == null ? null : { walletEntitlementId: id }),
     canSubmit,
     submit, reload,
     addAddress,

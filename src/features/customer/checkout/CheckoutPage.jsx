@@ -81,9 +81,10 @@ export default function CheckoutPage() {
         <div className="checkout-page__aside">
           <VoucherPicker
             vouchers={checkout.vouchers}
-            selectedId={checkout.voucher?.walletEntitlementId ?? null}
+            selected={checkout.voucher}
             clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
             busy={checkout.voucherBusy || checkout.submitting}
+            onApplyCode={checkout.applyCode}
             onSelect={checkout.selectVoucher}
           />
           <CheckoutSummary

@@ -1,3 +1,5 @@
+import VoucherCodeInput from '../../../components/VoucherCodeInput.jsx';
+import { formatVoucherError } from '../cart/cartReasons.js';
 import "./VoucherPicker.css";
 
 const formatVnd = (amount) => `${new Intl.NumberFormat("vi-VN").format(amount)} ₫`;
@@ -22,15 +24,19 @@ function describeDiscount(v) {
   return `Giảm ${formatVnd(v.discountValue)}`;
 }
 
-export default function VoucherPicker({ vouchers, selectedId, clearedReason, busy, onSelect }) {
+export default function VoucherPicker({ vouchers, selected, clearedReason, busy, onApplyCode, onSelect }) {
+  const selectedId = selected?.walletEntitlementId;
+  const missingSelection = selected && !vouchers.some((v) => v.walletEntitlementId === selectedId);
   return <section className="voucher-picker" aria-labelledby="voucher-picker-title">
     <h2 id="voucher-picker-title" className="voucher-picker__title">Voucher của bạn</h2>
 
+    <VoucherCodeInput busy={busy} onApply={onApplyCode} formatError={formatVoucherError} />
     {clearedReason && <p className="voucher-picker__cleared" role="status">
       Voucher đã được bỏ chọn: {REASONS[clearedReason] ?? "không còn áp dụng được"}.
     </p>}
 
-    {vouchers.length === 0
+    {missingSelection && <p role="status">Đang áp dụng mã {selected.code}</p>}
+    {vouchers.length === 0 && !selected
       ? <p className="voucher-picker__empty">Bạn chưa có voucher nào.</p>
       : <ul className="voucher-picker__list">
         <li>

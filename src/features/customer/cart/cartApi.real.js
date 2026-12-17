@@ -35,8 +35,8 @@ export function removeCartItem({ itemId, signal }) {
   return api.delete(`/api/me/cart/items/${encodeURIComponent(itemId)}`, { signal, expectedStatus: 204 });
 }
 
-export function applyCartVoucher({ walletEntitlementId, signal }) {
-  return api.put('/api/me/cart/voucher', { walletEntitlementId }, cartOptions({ signal })).then(parseExactMoneyJson);
+export function applyCartVoucher({ walletEntitlementId, code, signal }) {
+  return api.put('/api/me/cart/voucher', code != null ? { code } : { walletEntitlementId }, cartOptions({ signal })).then(parseExactMoneyJson);
 }
 
 export function removeCartVoucher({ signal } = {}) {

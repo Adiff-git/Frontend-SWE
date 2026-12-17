@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   addCartItem,
+  applyCartVoucher,
   changeCartVariant,
   getCart,
   getVoucherWalletPage,
@@ -49,6 +50,15 @@ test('cart mutations send the documented method and payload', async () => {
   await addCartItem({ productVariantId: 'variant-1', quantity: 2 });
   await updateCartQuantity({ itemId: 12, quantity: 3 });
   await changeCartVariant({ itemId: 12, productVariantId: 'variant-2' });
+
+  await applyCartVoucher({ code: 'welcome10' });
+  await applyCartVoucher({ walletEntitlementId: 901 });
+  assert.deepEqual(calls[3], {
+    url: 'http://localhost:8080/api/me/cart/voucher',
+    method: 'PUT',
+    body: { code: 'welcome10' },
+  });
+  assert.deepEqual(calls[4].body, { walletEntitlementId: 901 });
 
   assert.deepEqual(calls[0], {
     url: 'http://localhost:8080/api/me/cart/items',

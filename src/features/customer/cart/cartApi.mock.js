@@ -307,9 +307,12 @@ export async function removeCartItem({ itemId }) {
   buildResponse(); // reconcile voucher
 }
 
-export async function applyCartVoucher({ walletEntitlementId }) {
+export async function applyCartVoucher({ walletEntitlementId, code }) {
   await delay();
-  const voucher = mockVouchers.find((v) => v.walletEntitlementId === Number(walletEntitlementId));
+  const voucher = code != null
+    ? mockVouchers.find((v) => v.code === code.trim().toUpperCase())
+    : mockVouchers.find((v) => v.walletEntitlementId === Number(walletEntitlementId));
+  if (code != null && !voucher) throw mockError(422, 'Invalid code.', 'VOUCHER_CODE_INVALID');
   if (!voucher) throw mockError(404, 'Voucher not found.', 'NOT_FOUND');
   const { base, count } = selectedBase();
   const reason = voucherIneligibility(voucher, base, count);
