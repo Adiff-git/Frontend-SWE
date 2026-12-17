@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import "../storefront/StorefrontPage.css";
 import "./ComparisonPage.css";
 import ComparisonBreadcrumb from "./ComparisonBreadcrumb.jsx";

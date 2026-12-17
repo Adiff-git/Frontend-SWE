@@ -9,7 +9,7 @@ import { toCandidate } from '../../src/features/customer/comparison/comparisonMa
 import { api } from '../../src/api/client.js';
 import { getCategoryProducts } from '../../src/features/customer/category/categoryApi.js';
 import { initialCategoryFilters } from '../../src/features/customer/category/categoryDefault.js';
-import { listProductsByCategory } from '../../src/features/customer/comparison/comparisonApi.js';
+import { listCandidateProducts } from '../../src/features/customer/comparison/comparisonApi.js';
 
 vi.mock('../../src/hooks/useAuth', () => ({ default: () => ({ status: 'guest' }) }));
 vi.mock('../../src/features/customer/account/useLogoutConfirmation', () => ({ default: () => ({}) }));
@@ -34,7 +34,7 @@ it('restores search from the URL and keeps it through category and breadcrumb na
   fireEvent.submit(screen.getByRole('search'));
   await screen.findByText(`Không tìm thấy sản phẩm phù hợp với “${q}”.`);
   await screen.findByRole('option', { name: 'Tech › Phones' });
-  fireEvent.change(screen.getByLabelText(/Danh mục/), { target: { value: 'phones' } });
+  fireEvent.change(screen.getByRole('combobox', { name: /Danh mục/ }), { target: { value: 'phones' } });
   fireEvent.click(await screen.findByRole('link', { name: 'Tech' }));
   expect(get).toHaveBeenCalledWith('/api/products', expect.objectContaining({ q, categoryId: 'tech', page: 0 }), expect.anything());
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '   ' } });
@@ -171,9 +171,9 @@ it('keeps comparison results raw and combines cancellation with the timeout', as
   const get = vi.spyOn(api, 'get').mockResolvedValue(payload);
   const timeout = vi.spyOn(AbortSignal, 'timeout');
   const controller = new AbortController();
-  expect(await listProductsByCategory('phones', { signal: controller.signal })).toBe(payload);
+  expect(await listCandidateProducts({ categoryId: 'phones', signal: controller.signal })).toBe(payload);
   expect(timeout).toHaveBeenCalledWith(15000);
-  expect(get).toHaveBeenCalledWith('/api/products', { categoryId: 'phones', size: 12 },
+  expect(get).toHaveBeenCalledWith('/api/products', { categoryId: 'phones', q: undefined, size: 12 },
     { auth: false, signal: expect.any(AbortSignal) });
   const { signal } = get.mock.calls[0][2];
   expect(signal.aborted).toBe(false);
@@ -194,7 +194,7 @@ it('keeps listing prices and card actions specific to each feature', async () =>
   expect(category.items[0]).toEqual({ ...card, price: 12000 });
   expect(toCandidate(item)).toEqual({ ...base, price: 12000, oldPrice: 14000 });
   const product = toProductCard(item);
-  expect(product).toEqual({ ...card, price: '12.000₫', brand: '', category: '' });
+  expect(product).toEqual({ ...card, price: '12.000₫', category: '' });
 
   const onAdd = vi.fn();
   render(<MemoryRouter><ProductCard product={product} onAddToCart={onAdd} /></MemoryRouter>);
