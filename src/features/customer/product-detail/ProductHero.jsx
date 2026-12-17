@@ -2,18 +2,19 @@ import QuantityStepper from '../../../components/QuantityStepper.jsx';
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { IconCamera, IconShieldCheck, IconShoppingBag, IconShoppingCart } from "@tabler/icons-react";
+import { IconCamera, IconShoppingBag, IconShoppingCart } from "@tabler/icons-react";
 import useAuth from "../../../hooks/useAuth";
 import useCart from "../cart/useCart.js";
 import { buildAddIntent, readAddIntent } from "../cart/cartIntent.js";
 import { MAX_CART_QUANTITY } from "../cart/cartValidation.js";
 import { cartQueryKey } from "../cart/cartQueries.js";
 import { mapApiError } from "../cart/cartReasons.js";
+import ProductSpecifications from "./ProductSpecifications.jsx";
 import "./ProductHero.css";
 
 const money = (price) => `${new Intl.NumberFormat("vi-VN").format(price)}₫`;
 
-export default function ProductHero({ product, inStock = true }) {
+export default function ProductHero({ product, brandName, children, inStock = true }) {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -123,38 +124,40 @@ export default function ProductHero({ product, inStock = true }) {
 }
 
   return (
-    <section className="product-hero" data-node-id="299:1433">
-      <div className="product-hero__media">
-        <div className="product-hero__image-frame" data-node-id="299:1436">
-          <div className="product-hero__badges"><span>CHÍNH HÃNG VN/A</span><span><IconShieldCheck size={15} /> Bảo hành 12 tháng</span></div>
-          <img src={product?.image ?? ""} alt={`${product?.name ?? "Sản phẩm"} ${product?.color ?? ""}`.trim()} onError={(event) => { event.currentTarget.hidden = true; }} />
-          <span className="product-hero__image-label"><IconCamera size={16} /> Ảnh chi tiết sản phẩm</span>
+    <>
+      <section className="product-hero" data-node-id="299:1433">
+        <div className="product-hero__media">
+          <div className="product-hero__image-frame" data-node-id="299:1436">
+            {product?.image && <img src={product.image} alt={`${product.name} ${option.color ?? ""}`.trim()} onError={(event) => { event.currentTarget.hidden = true; }} />}
+            <span className="product-hero__image-label"><IconCamera size={16} /> Ảnh chi tiết sản phẩm</span>
+          </div>
+          <div className="product-hero__media-footer" />
         </div>
-        <div className="product-hero__media-footer" />
-      </div>
-      <div className="product-hero__purchase" data-node-id="299:1492">
-        <div className="product-hero__meta"><span>APPLE INC. · FLAGSHIP PRO</span><span>SKU: {product?.sku}</span></div>
-        <h1>{product?.name} {option.storage}</h1>
-        <div className="product-hero__price"><div><strong>{money(option.price)}</strong><del>{money(option.originalPrice)}</del><span>-{discount}%</span></div><small>✓ &nbsp; Giá đã bao gồm VAT</small></div>
-        <div className="product-hero__option-label"><span>Màu sắc hoàn thiện:</span><strong>{product?.color}</strong></div>
-        <button className="product-hero__swatch" aria-label={product?.color} aria-pressed="true" />
-        <div className="product-hero__option-label"><span>Dung lượng bộ nhớ:</span></div>
-        <div className="product-hero__storage" role="group" aria-label="Dung lượng bộ nhớ">{options.map((item, index) => <button type="button" key={`${item.variantId || item.storage}-${index}`} className={selectedIndex === index ? "product-hero__storage-option is-selected" : "product-hero__storage-option"} aria-pressed={selectedIndex === index} onClick={() => { setSelected(index); setLocalMessage(""); }}><strong>{item.storage}</strong><span>{money(item.price)}</span></button>)}</div>
-        <div className="product-hero__stock">{canPurchase ? `✓  Còn ${option.inventory} máy · Có thể đặt hàng` : "Hết hàng"}</div>
-        <div className="product-hero__option-label"><span>Số lượng:</span><span>Tối đa {maxQuantity} chiếc</span></div>
-        <QuantityStepper
-          className="product-hero__stepper"
-          value={displayedQuantity}
-          onChange={setQuantity}
-          decrementDisabled={!canPurchase || displayedQuantity === 1}
-          incrementDisabled={!canPurchase || displayedQuantity >= maxQuantity}
-          decrementLabel="Giảm số lượng"
-          incrementLabel="Tăng số lượng"
-          ariaLive="polite"
-        />
-        <div className="product-hero__actions"><button type="button" className="product-hero__buy" disabled={!canPurchase || localBusy || cartBusy} onClick={handleBuyNow}><IconShoppingBag size={18} /> MUA NGAY</button><button type="button" className="product-hero__cart" disabled={!canPurchase || localBusy || cartBusy} onClick={handleAddToCart}><IconShoppingCart size={18} /> Thêm vào giỏ hàng</button></div>
-        {message && <p className="product-hero__message" role="status">{message}</p>}
-      </div>
-    </section>
+        <div className="product-hero__purchase" data-node-id="299:1492">
+          <div className="product-hero__meta">{brandName && <span>{brandName}</span>}{option.sku && <span>SKU: {option.sku}</span>}</div>
+          <h1>{product?.name} {option.storage}</h1>
+          <div className="product-hero__price"><div><strong>{money(option.price)}</strong>{discount > 0 && <><del>{money(option.originalPrice)}</del><span>-{discount}%</span></>}</div></div>
+          {option.color && <div className="product-hero__option-label"><span>Màu sắc:</span><strong>{option.color}</strong></div>}
+          <div className="product-hero__option-label"><span>Phiên bản:</span></div>
+          <div className="product-hero__storage" role="group" aria-label="Phiên bản">{options.map((item, index) => <button type="button" key={`${item.variantId || item.storage}-${index}`} className={selectedIndex === index ? "product-hero__storage-option is-selected" : "product-hero__storage-option"} aria-pressed={selectedIndex === index} onClick={() => { setSelected(index); setLocalMessage(""); }}><strong>{item.storage}</strong><span>{money(item.price)}</span></button>)}</div>
+          <div className="product-hero__stock">{canPurchase ? `✓  Còn ${option.inventory} máy · Có thể đặt hàng` : "Hết hàng"}</div>
+          <div className="product-hero__option-label"><span>Số lượng:</span><span>Tối đa {maxQuantity} chiếc</span></div>
+          <QuantityStepper
+            className="product-hero__stepper"
+            value={displayedQuantity}
+            onChange={setQuantity}
+            decrementDisabled={!canPurchase || displayedQuantity === 1}
+            incrementDisabled={!canPurchase || displayedQuantity >= maxQuantity}
+            decrementLabel="Giảm số lượng"
+            incrementLabel="Tăng số lượng"
+            ariaLive="polite"
+          />
+          <div className="product-hero__actions"><button type="button" className="product-hero__buy" disabled={!canPurchase || localBusy || cartBusy} onClick={handleBuyNow}><IconShoppingBag size={18} /> MUA NGAY</button><button type="button" className="product-hero__cart" disabled={!canPurchase || localBusy || cartBusy} onClick={handleAddToCart}><IconShoppingCart size={18} /> Thêm vào giỏ hàng</button></div>
+          {message && <p className="product-hero__message" role="status">{message}</p>}
+        </div>
+      </section>
+    {children}
+    <ProductSpecifications specifications={option.specifications} />
+    </>
   );
 }

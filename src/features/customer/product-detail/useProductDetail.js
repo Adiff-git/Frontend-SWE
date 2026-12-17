@@ -1,22 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getProductDetailData } from './productDetailApi.js';
-import * as mock from "../../../mocks/product-detail";
 
 const EMPTY_SECTION_ERRORS = { reviews: false, rating: false, similar: false };
-
-const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
-const mockViewModel = {
-  product: { ...mock.product, inStock: true },
-  inStock: true,
-  highlights: mock.highlights,
-  specifications: mock.specifications,
-  reviews: mock.reviews,
-  summary: mock.summary,           // only if your mock file exports it
-  distribution: mock.distribution, // same
-  similarProducts: mock.similarProducts ?? [],
-  reviewCount: mock.reviews.length,
-  averageRating: null,
-};
 
 function initialState(id, nonce = 0) {
   return {
@@ -35,7 +20,6 @@ export default function useProductDetail(id) {
   const [state, setState] = useState(() => initialState(id));
 
   useEffect(() => {
-    if (USE_MOCKS) return; // mock mode: no network
     let ignore = false;
     const controller = new AbortController();
 
@@ -64,17 +48,6 @@ export default function useProductDetail(id) {
   }, [id, nonce]);
 
   const retry = useCallback(() => setNonce((value) => value + 1), []);
-
-  if (USE_MOCKS) {
-    return {
-      data: mockViewModel,
-      loading: false,
-      notFound: false,
-      error: null,
-      sectionErrors: EMPTY_SECTION_ERRORS,
-      retry,
-    };
-  }
 
   const isCurrent = state.id === id && state.nonce === nonce;
 

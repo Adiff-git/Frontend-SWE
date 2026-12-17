@@ -1,5 +1,6 @@
 import useAddToCart from "../cart/useAddToCart.js";
 import ProductCard from "../products/ProductCard.jsx";
+import "./SimilarProducts.css";
 
 export default function SimilarProducts({ products = [], sectionErrors }) {
   const { addToCart, addedProducts, addingProductId, message } = useAddToCart();
@@ -9,6 +10,16 @@ export default function SimilarProducts({ products = [], sectionErrors }) {
     <h2 className="product-detail__section-title">Sản phẩm tương tự</h2>
     {sectionErrors?.similar && <p className="product-reviews__intro" role="status">Không thể tải sản phẩm tương tự. Vui lòng thử lại sau.</p>}
     {message && <p className="product-reviews__intro" role="status">{message}</p>}
-    <div className="product-highlights__grid">{products.map((product) => <ProductCard key={product.id} product={{ ...product, image: product.image ?? "" }} added={addedProducts.includes(product.id)} adding={addingProductId === product.id} onAddToCart={addToCart} />)}</div>
+    <div className="product-similar__grid">
+      {products.map((product) => (
+        <ProductCard
+          key={product.id}
+          product={{ ...product, image: product.image ?? "" }}
+          added={addedProducts.includes(product.id)}
+          adding={addingProductId === product.id}
+          onAddToCart={addToCart}
+        />
+      ))}
+    </div>
   </section>;
 }

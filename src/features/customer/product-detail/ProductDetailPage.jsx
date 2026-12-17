@@ -3,8 +3,6 @@ import "../storefront/StorefrontPage.css";
 import "./ProductDetailPage.css";
 import useProductDetail from "./useProductDetail.js";
 import ProductHero from "./ProductHero.jsx";
-import ProductHighlights from "./ProductHighlights.jsx";
-import ProductSpecifications from "./ProductSpecifications.jsx";
 import ProductReviews from "./ProductReviews.jsx";
 import SimilarProducts from "./SimilarProducts.jsx";
 import ShareProduct from "./ShareProduct.jsx";
@@ -54,17 +52,15 @@ export default function ProductDetailPage() {
               {data.brandName && <> <span>›</span> {data.brandName}</>}
               <span>›</span> <strong>{data.product.name}</strong>
           </div>
-          <div className="product-detail__availability"><span>● Kho máy Flagship sẵn hàng</span><span> / </span> Chính Hãng VN/A (Apple Store Authorized)</div>
         </div>
-        <ProductHero product={data.product} inStock={data.inStock} />
-        <div className="product-detail__tools">
-          <ShareProduct key={id} productId={id} />
-          <Link className="product-detail__compare" to={`/comparison?ids=${encodeURIComponent(id)}`}>
-            So sánh sản phẩm
-          </Link>
-        </div>
-        <ProductHighlights highlights={data.highlights} />
-        <ProductSpecifications specifications={data.specifications} />
+        <ProductHero key={id} product={data.product} brandName={data.brandName}>
+          <div className="product-detail__tools">
+            <ShareProduct key={id} productId={id} />
+            <Link className="product-detail__compare" to={`/comparison?ids=${encodeURIComponent(id)}`}>
+              So sánh sản phẩm
+            </Link>
+          </div>
+        </ProductHero>
         <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>

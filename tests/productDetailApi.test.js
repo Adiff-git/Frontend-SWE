@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toProductHeroView,
-  toHighlightsView,
   toSpecificationsView,
   toReviewsView,
   toSimilarProductView,
@@ -27,7 +26,7 @@ const productFixture = {
       sku: 'IP15PM-256-NAT',
       options: { storage: '256GB', color: 'Titan' },
       sellingPrice: { amount: 29990000, currency: 'VND' },
-      technicalSpecifications: { Chip: 'A17 Pro' },
+      technicalSpecifications: { values: { Chip: 'A17 Pro' } },
       availability: { availableQuantity: 18, status: 'IN_STOCK' },
     },
   ],
@@ -93,7 +92,7 @@ test('toProductHeroView handles missing sellingPrice, null price, and safe optio
   assert.equal(hero.options.length, 1);
   assert.equal(hero.options[0].price, 0);
   assert.ok(hero.options[0].storage);
-  assert.ok(hero.color);
+  assert.equal(hero.color, null);
   assert.equal(hero.image, null);
 
   const similar = toSimilarProductView({ ...similarPageFixture.items[0], displayPrice: null });
@@ -128,7 +127,7 @@ test('toSpecificationsView returns an explicit empty collection for empty techni
 
   const mapped = toSpecificationsView(productFixture);
   assert.equal(mapped.length, 1);
-  assert.deepEqual(mapped[0].items[0], ['Chip', 'A17 Pro']);
+  assert.deepEqual(mapped[0], ['Chip', 'A17 Pro']);
 });
 
 test('review bars use the full rating summary even when only one review is loaded', () => {
@@ -178,6 +177,9 @@ test('toSimilarProductView formats prices and returns ProductCard-compatible fie
   assert.deepEqual(similar, {
     id: similarPageFixture.items[0].id,
     name: 'Similar product',
+    averageRating: null,
+    reviewCount: 0,
+    inStock: true,
     image: 'https://cdn.example/similar.jpg',
     price: '150.000₫',
     oldPrice: null,
@@ -192,14 +194,6 @@ test('toSimilarProductView formats prices and returns ProductCard-compatible fie
   assert.equal(toSimilarProductViews(similarPageFixture.items).length, 1);
 });
 
-test('toHighlightsView returns a fresh copy of the documented TODO fallback', () => {
-  const highlights = toHighlightsView();
-
-  assert.equal(highlights[0].title, 'Chip A17 Pro');
-  highlights[0].title = 'changed';
-  assert.notEqual(toHighlightsView()[0].title, 'changed');
-});
-
 test('toProductDetailViewModel returns the complete mapped view model', () => {
   const vm = toProductDetailViewModel({
     product: productFixture,
@@ -211,13 +205,14 @@ test('toProductDetailViewModel returns the complete mapped view model', () => {
   assert.deepEqual(Object.keys(vm).sort(), [
     'averageRating',
     'distribution',
-    'highlights',
+    'brandName',
+    'categoryName',
+    'description',
     'inStock',
     'product',
     'reviewCount',
     'reviews',
     'similarProducts',
-    'specifications',
     'summary',
   ].sort());
 
@@ -227,16 +222,16 @@ test('toProductDetailViewModel returns the complete mapped view model', () => {
   assert.equal(vm.product.inventory, 18);
   assert.equal(vm.product.image, 'https://cdn.example/product.jpg');
   assert.equal(vm.product.options[0].price, 29990000);
-  assert.equal(vm.product.options[0].originalPrice, 34990000);
+  assert.equal(vm.product.options[0].originalPrice, 29990000);
   assert.equal(vm.product.inStock, true);
-  assert.deepEqual(vm.highlights, toHighlightsView());
-  assert.equal(vm.specifications[0].items[0][1], 'A17 Pro');
+  assert.equal('highlights' in vm, false);
+  assert.equal(vm.product.options[0].specifications[0][1], 'A17 Pro');
   assert.equal(vm.reviews[0].name, 'Nguyễn Tuấn Anh');
   assert.equal(vm.summary.score, '4.8');
   assert.equal(vm.summary.count, '1.542');
-  assert.ok(vm.summary.purchased);
-  assert.ok(vm.summary.withPhotos);
-  assert.equal(vm.distribution.length, 5);
+  assert.equal(vm.summary.purchased, null);
+  assert.equal(vm.summary.withPhotos, null);
+  assert.deepEqual(vm.distribution, []);
   assert.deepEqual(vm.similarProducts[0], toSimilarProductView(similarPageFixture.items[0]));
   assert.equal(vm.reviewCount, 1542);
   assert.equal(vm.averageRating, 4.8);
