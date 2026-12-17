@@ -12,7 +12,8 @@ import LogoutConfirmDialog from '../../src/features/customer/account/LogoutConfi
 import ProtectedRoute from '../../src/components/ProtectedRoute.jsx';
 import { tokens } from '../../src/api/tokenStore';
 import GoogleCallbackPage from '../../src/pages/Auth/GoogleCallbackPage';
-import { createEmailChallenge, exchangeGoogleCode } from '../../src/api/identity';
+import { createEmailChallenge, exchangeGoogleCode, getEmailChallenge } from '../../src/api/identity';
+import * as googleFlow from '../../src/features/customer/auth/googleFlow';
 import GuestRoute from '../../src/components/GuestRoute.jsx';
 import AddressCard from '../../src/features/customer/account/AddressCard.jsx';
 import AddressDeleteDialog from '../../src/features/customer/account/AddressDeleteDialog.jsx';
@@ -33,6 +34,7 @@ vi.mock('../../src/api/identity', async (importOriginal) => {
   return {
     ...actual,
     createEmailChallenge: vi.fn(),
+    getEmailChallenge: vi.fn(),
     exchangeGoogleCode: vi.fn(),
     getGoogleConnection: vi.fn().mockResolvedValue({ connected: false, linkedAt: null }),
   };
@@ -239,6 +241,59 @@ it('keeps a replacement session and acknowledges a delayed reset', async () => {
   await act(async () => pending.resolve());
   expect(await screen.findByText('Đã đặt lại mật khẩu')).toBeInTheDocument();
   expect(logout).not.toHaveBeenCalled();
+});
+
+it('offers Google reauthentication when the proof expires in an open panel', async () => {
+  vi.useFakeTimers();
+  const proof = vi.spyOn(googleFlow, 'takeGoogleProof').mockReturnValue({
+    operation: 'INITIAL_PASSWORD',
+    recentAuthProof: 'test-proof',
+    sessionMarker: tokens.getSessionMarker(),
+    expiresAt: new Date(Date.now() + 300000).toISOString(),
+  });
+  try {
+    renderWithProviders(<AccountSecurity />);
+    expect(screen.getByLabelText(/^Mật khẩu mới/i)).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(300000));
+    expect(screen.queryByLabelText(/^Mật khẩu mới/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác thực Google để tạo mật khẩu' })).toBeInTheDocument();
+  } finally {
+    proof.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it('refreshes queued delivery without sending another email', async () => {
+  const user = userEvent.setup();
+  const challenge = { id: 'queued', expiresAt: new Date(Date.now() + 600000).toISOString() };
+  createEmailChallenge.mockClear().mockResolvedValueOnce({ ...challenge, deliveryStatus: 'QUEUED' });
+  getEmailChallenge.mockResolvedValueOnce({ ...challenge, deliveryStatus: 'FAILED' });
+  renderWithProviders(<AccountSecurity />);
+  await user.click(screen.getByRole('button', { name: 'Đổi email' }));
+  await user.type(screen.getByLabelText(/^Email mới/), 'a@example.com');
+  await user.click(screen.getByRole('button', { name: 'Gửi mã tới email mới' }));
+  await user.click(await screen.findByRole('button', { name: 'Kiểm tra trạng thái gửi' }));
+  expect(await screen.findByText(/Gửi thất bại/)).toBeInTheDocument();
+  expect(getEmailChallenge).toHaveBeenCalledWith('queued');
+  expect(createEmailChallenge).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the email challenge but clears passwords when switching panels', async () => {
+  const user = userEvent.setup();
+  createEmailChallenge.mockResolvedValueOnce({ id: 'sent', deliveryStatus: 'SENT', expiresAt: new Date().toISOString() });
+  renderWithProviders(<AccountSecurity />, {
+    authValue: makeAuthValue({ user: { id: 1, hasLocalPassword: true } }),
+  });
+  await user.click(screen.getByRole('button', { name: 'Đổi email' }));
+  await user.type(screen.getByLabelText(/^Email mới/), 'a@example.com');
+  await user.click(screen.getByRole('button', { name: 'Gửi mã tới email mới' }));
+  await user.type(await screen.findByLabelText(/^Mật khẩu hiện tại/), 'example');
+  await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+  expect(screen.queryByLabelText(/^Mã xác nhận email/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/^Mật khẩu hiện tại/)).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: 'Đổi email' }));
+  expect(screen.getByLabelText(/^Mã xác nhận email/)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Mật khẩu mới/)).not.toBeInTheDocument();
 });
 
 it('discards the verification challenge when the recipient changes', async () => {
