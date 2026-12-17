@@ -211,6 +211,15 @@ export default function Header({ cartCount = 0 }) {
                 >
                   Sổ địa chỉ nhận hàng
                 </Link>
+                {Array.isArray(user?.roles) && user.roles.includes('ROLE_ADMIN') && isLiveAdminEnabled() && (
+                  <Link
+                    to="/admin"
+                    className="header__dropdown-item"
+                    onClick={() => setDropdownOpen(false)}
+                  >
+                    Trang quản trị
+                  </Link>
+                )}
                 <div className="header__dropdown-divider" />
                 <button
                   type="button"

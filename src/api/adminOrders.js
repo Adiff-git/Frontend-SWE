@@ -28,14 +28,14 @@ export const getAdminOrder = (orderId, options) =>
   api.get(`${BASE}/${encodeURIComponent(orderId)}`, undefined, options);
 
 export const updateAdminOrderStatus = (orderId, { status, reason } = {}, options) => {
-  if (status === 'COMPLETED') {
-    return api.patch(`${BASE}/${encodeURIComponent(orderId)}/status`, { status: 'COMPLETED' }, options);
+  if (status !== 'CANCELLED') {
+    return api.patch(`${BASE}/${encodeURIComponent(orderId)}/status`, { status }, options);
   }
   const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
   return api.patch(
     `${BASE}/${encodeURIComponent(orderId)}/status`,
     {
-      status,
+      status: 'CANCELLED',
       ...(trimmedReason ? { reason: trimmedReason } : {}),
     },
     options,

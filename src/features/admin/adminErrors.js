@@ -165,7 +165,7 @@ export const POINT_ENTRY_TYPE_TONES = {
 const CODE_MESSAGES = {
   CATALOG_STALE_VERSION: 'Dữ liệu đã thay đổi trên máy chủ. Tải lại phiên bản mới nhất trước khi lưu.',
   CATALOG_INVALID_TRANSITION: 'Không thể chuyển trạng thái sản phẩm từ trạng thái hiện tại.',
-  CATALOG_DEPENDENCY_CONFLICT: 'Không thể xóa vì vẫn còn sản phẩm hoặc danh mục con liên kết.',
+  CATALOG_DEPENDENCY_CONFLICT: 'Không thể xóa vì vẫn còn sản phẩm, danh mục con hoặc voucher liên kết.',
   CATALOG_NAME_CONFLICT: 'Tên đã tồn tại trong phạm vi này.',
   CATALOG_SKU_CONFLICT: 'Mã SKU đã tồn tại.',
   CATALOG_OPTION_CONFLICT: 'Tổ hợp thuộc tính biến thể bị trùng hoặc thiếu khi sản phẩm có nhiều biến thể.',
@@ -814,10 +814,13 @@ export function isoToLocalDatetimeInput(iso) {
 
 export function getOrderAllowedActions(status, paymentMethod) {
   const isVnpay = typeof paymentMethod === 'string' && paymentMethod.trim().toUpperCase() === 'VNPAY';
+  const canCancel = status === 'PENDING' || status === 'CONFIRMED';
   return {
+    canConfirm: status === 'PENDING',
+    canShip: status === 'CONFIRMED',
     canComplete: status === 'SHIPPING',
-    canCancel: !isVnpay && (status === 'PENDING' || status === 'CONFIRMED'),
-    requiresCancellationRequest: isVnpay && status === 'CONFIRMED',
+    canCancel,
+    requiresCancellationReason: isVnpay && canCancel,
   };
 }
 

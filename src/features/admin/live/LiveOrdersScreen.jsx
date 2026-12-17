@@ -25,6 +25,33 @@ import { useLiveAdmin } from './liveAdminContext';
 
 const VALID_ORDER_STATUSES = new Set(['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED', 'FAILED']);
 
+const STATUS_ACTION_META = {
+  CONFIRMED: {
+    successNotice: 'Đã xác nhận đơn hàng.',
+    dialogVerb: 'Xác nhận',
+    confirmLabel: 'Xác nhận',
+    helper: 'Xác nhận đơn hàng chờ xử lý để chuyển sang bước chuẩn bị giao.',
+  },
+  SHIPPING: {
+    successNotice: 'Đã chuyển đơn hàng sang trạng thái đang giao.',
+    dialogVerb: 'Chuyển sang đang giao',
+    confirmLabel: 'Xác nhận đang giao',
+    helper: 'Chuyển đơn đã xác nhận sang đang giao (bị chặn nếu khách đang gửi yêu cầu hủy).',
+  },
+  COMPLETED: {
+    successNotice: 'Đã hoàn tất đơn hàng.',
+    dialogVerb: 'Hoàn tất',
+    confirmLabel: 'Xác nhận hoàn tất',
+    helper: null,
+  },
+  CANCELLED: {
+    successNotice: 'Đã hủy đơn hàng.',
+    dialogVerb: 'Hủy',
+    confirmLabel: 'Xác nhận hủy đơn',
+    helper: null,
+  },
+};
+
 function formatVariantOptions(options) {
   if (!options || typeof options !== 'object') return '';
   const entries = Object.entries(options);
@@ -53,10 +80,11 @@ function LiveOrderDetail({ orderId }) {
       updateAdminOrderStatus(orderId, { status, reason: cancelReason }),
     onSuccess: (_, { status }) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'cancellation-requests'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'inventory'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'customers'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sales'] });
-      notify(status === 'COMPLETED' ? 'Đã hoàn tất đơn hàng.' : 'Đã hủy đơn hàng.');
+      notify(STATUS_ACTION_META[status]?.successNotice || 'Đã cập nhật trạng thái đơn hàng.');
       setActionType(null);
       setReason('');
       setFormError('');
@@ -103,15 +131,27 @@ function LiveOrderDetail({ orderId }) {
 
   const payment = order.payment || null;
   const paymentMethod = payment?.method || null;
-  const { canComplete, canCancel, requiresCancellationRequest } = getOrderAllowedActions(
+  const isVnpay = typeof paymentMethod === 'string' && paymentMethod.trim().toUpperCase() === 'VNPAY';
+  const { canConfirm, canShip, canComplete, canCancel, requiresCancellationReason } = getOrderAllowedActions(
     order.status,
     paymentMethod,
   );
+
+  const openActionDialog = (nextStatus) => {
+    statusMutation.reset();
+    setReason('');
+    setFormError('');
+    setActionType(nextStatus);
+  };
 
   const handleSubmitStatus = (e) => {
     e.preventDefault();
     if (actionType === 'CANCELLED') {
       const trimmed = reason.trim();
+      if (requiresCancellationReason && !trimmed) {
+        setFormError('Đơn hàng VNPay yêu cầu nhập lý do hủy để hoàn tiền vào ví điểm.');
+        return;
+      }
       if ([...trimmed].length > 500 || trimmed.includes('\u0000')) {
         setFormError('Lý do hủy tối đa 500 ký tự và không chứa ký tự điều khiển.');
         return;
@@ -119,7 +159,7 @@ function LiveOrderDetail({ orderId }) {
       statusMutation.mutate({ status: 'CANCELLED', cancelReason: trimmed });
       return;
     }
-    statusMutation.mutate({ status: 'COMPLETED' });
+    statusMutation.mutate({ status: actionType });
   };
 
   return (
@@ -350,25 +390,32 @@ function LiveOrderDetail({ orderId }) {
           )}
 
           <Panel title="Xử lý đơn hàng">
-            {canComplete || canCancel ? (
+            {canConfirm || canShip || canComplete || canCancel ? (
               <div className="admin-form">
                 <p className="admin-helper">
                   {canComplete
                     ? paymentMethod === 'COD'
                       ? 'Xác nhận hoàn tất đơn COD đang giao sẽ đồng thời ghi nhận đã thu tiền mặt.'
                       : 'Đơn hàng đang giao có thể được xác nhận hoàn tất.'
-                    : 'Đơn hàng chờ xác nhận / đã xác nhận có thể được hủy nếu cần.'}
+                    : canShip
+                      ? isVnpay
+                        ? 'Đơn VNPay đã thanh toán có thể chuyển sang đang giao hoặc hủy trực tiếp (hoàn tiền vào ví điểm).'
+                        : 'Đơn đã xác nhận có thể chuyển sang đang giao hoặc hủy nếu cần.'
+                      : 'Đơn hàng chờ xác nhận có thể được xác nhận hoặc hủy nếu cần.'}
                 </p>
                 <div className="admin-actions">
+                  {canConfirm && (
+                    <Button size="compact" onClick={() => openActionDialog('CONFIRMED')}>
+                      Xác nhận đơn hàng
+                    </Button>
+                  )}
+                  {canShip && (
+                    <Button size="compact" onClick={() => openActionDialog('SHIPPING')}>
+                      Chuyển sang đang giao
+                    </Button>
+                  )}
                   {canComplete && (
-                    <Button
-                      size="compact"
-                      onClick={() => {
-                        statusMutation.reset();
-                        setFormError('');
-                        setActionType('COMPLETED');
-                      }}
-                    >
+                    <Button size="compact" onClick={() => openActionDialog('COMPLETED')}>
                       Hoàn tất đơn hàng
                     </Button>
                   )}
@@ -377,26 +424,17 @@ function LiveOrderDetail({ orderId }) {
                       size="compact"
                       emphasis="outline"
                       intent="danger"
-                      onClick={() => {
-                        statusMutation.reset();
-                        setReason('');
-                        setFormError('');
-                        setActionType('CANCELLED');
-                      }}
+                      onClick={() => openActionDialog('CANCELLED')}
                     >
                       Hủy đơn hàng
                     </Button>
                   )}
                 </div>
-              </div>
-            ) : requiresCancellationRequest ? (
-              <div className="admin-form">
-                <p className="admin-helper">
-                  Đơn hàng thanh toán qua <strong>VNPay</strong> không thể hủy trực tiếp tại đây. Việc hủy và hoàn tiền vào ví điểm chỉ thực hiện qua quy trình phê duyệt yêu cầu hủy đơn.
-                </p>
-                <Link className="admin-link-button admin-link-button--outline" to="/admin/cancellation-requests">
-                  Mở danh sách yêu cầu hủy VNPAY
-                </Link>
+                {isVnpay && order.status === 'CONFIRMED' && (
+                  <Link className="admin-link-button admin-link-button--outline" to="/admin/cancellation-requests">
+                    Xem yêu cầu hủy VNPAY
+                  </Link>
+                )}
               </div>
             ) : (
               <p className="admin-helper">
@@ -412,9 +450,9 @@ function LiveOrderDetail({ orderId }) {
       <Dialog
         open={Boolean(actionType)}
         title={
-          actionType === 'COMPLETED'
-            ? `Hoàn tất đơn hàng ${order.orderNumber || `#${order.id}`}?`
-            : `Hủy đơn hàng ${order.orderNumber || `#${order.id}`}?`
+          actionType
+            ? `${STATUS_ACTION_META[actionType]?.dialogVerb || 'Cập nhật'} đơn hàng ${order.orderNumber || `#${order.id}`}?`
+            : ''
         }
         onClose={() => {
           if (!statusMutation.isPending) setActionType(null);
@@ -422,7 +460,29 @@ function LiveOrderDetail({ orderId }) {
         dismissible={!statusMutation.isPending}
       >
         <form className="admin-form" onSubmit={handleSubmitStatus} noValidate>
-          {actionType === 'COMPLETED' ? (
+          {actionType === 'CANCELLED' ? (
+            <>
+              {isVnpay && (
+                <p className="admin-helper">
+                  Hủy trực tiếp đơn <strong>VNPay</strong> sẽ hoàn toàn bộ tiền thanh toán và điểm đã dùng về ví điểm của khách hàng.
+                </p>
+              )}
+              <FormField
+                as="textarea"
+                label={requiresCancellationReason ? 'Lý do hủy (bắt buộc với VNPay)' : 'Lý do hủy (tùy chọn)'}
+                placeholder="Nhập lý do hủy đơn (tối đa 500 ký tự)…"
+                required={requiresCancellationReason}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  setFormError('');
+                  if (statusMutation.error) statusMutation.reset();
+                }}
+                rows={3}
+              />
+            </>
+          ) : actionType === 'COMPLETED' ? (
             <p>
               Xác nhận chuyển đơn hàng <strong>{order.orderNumber}</strong> sang trạng thái{' '}
               <strong>Hoàn tất</strong>?
@@ -431,19 +491,7 @@ function LiveOrderDetail({ orderId }) {
                 : ''}
             </p>
           ) : (
-            <FormField
-              as="textarea"
-              label="Lý do hủy (tùy chọn)"
-              placeholder="Nhập lý do hủy đơn (tối đa 500 ký tự)…"
-              maxLength={500}
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value);
-                setFormError('');
-                if (statusMutation.error) statusMutation.reset();
-              }}
-              rows={3}
-            />
+            <p>{STATUS_ACTION_META[actionType]?.helper}</p>
           )}
 
           {formError && <Alert>{formError}</Alert>}
@@ -474,7 +522,7 @@ function LiveOrderDetail({ orderId }) {
               intent={actionType === 'CANCELLED' ? 'danger' : 'brand'}
               loading={statusMutation.isPending}
             >
-              {actionType === 'COMPLETED' ? 'Xác nhận hoàn tất' : 'Xác nhận hủy đơn'}
+              {STATUS_ACTION_META[actionType]?.confirmLabel || 'Xác nhận'}
             </Button>
           </div>
         </form>
