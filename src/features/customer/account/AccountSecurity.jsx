@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   IconAlertTriangle,
   IconBrandGoogle,
@@ -53,6 +53,15 @@ export default function AccountSecurity() {
     retry: false,
   });
 
+  useEffect(() => {
+    if (!googleProof) return;
+    const timer = setTimeout(() => {
+      clearGoogleProof();
+      setGoogleProof(null);
+    }, Date.parse(googleProof.expiresAt) - Date.now());
+    return () => clearTimeout(timer);
+  }, [googleProof]);
+
   function hasProofFor(operation) {
     return (
       googleProof?.operation === operation
@@ -73,12 +82,16 @@ export default function AccountSecurity() {
     return googleProof.recentAuthProof;
   }
 
-  function togglePanel(panel) {
+  function selectPanel(panel) {
     setNotice(null);
     setPassword('');
     setNewPassword('');
     setConfirmation('');
-    setActivePanel((current) => (current === panel ? null : panel));
+    setActivePanel(panel);
+  }
+
+  function togglePanel(panel) {
+    selectPanel(activePanel === panel ? null : panel);
   }
 
   const action = useMutation({
@@ -97,8 +110,7 @@ export default function AccountSecurity() {
         setPurpose(nextPurpose);
         setChallenge(result);
         setCode('');
-        setActivePanel('email');
-        setNotice('Mã xác nhận đã được gửi tới email.');
+        selectPanel('email');
       } else if (name === 'status') {
         const result = await getEmailChallenge(challenge.id);
         assertSession(owner);
@@ -227,7 +239,7 @@ export default function AccountSecurity() {
   }
 
   const pending = action.isPending || deactivateMutation.isPending;
-  const emailPanelOpen = activePanel === 'email' || Boolean(challenge);
+  const emailPanelOpen = activePanel === 'email';
   const googlePanelOpen = activePanel === 'google' && connection.data?.connected === false;
   const passwordPanelOpen = activePanel === 'password';
 
@@ -278,10 +290,7 @@ export default function AccountSecurity() {
                 size="compact"
                 disabled={pending}
                 aria-expanded={emailPanelOpen}
-                onClick={() => {
-                  if (emailPanelOpen) setChallenge(null);
-                  togglePanel('email');
-                }}
+                onClick={() => togglePanel('email')}
               >
                 {emailPanelOpen ? 'Đóng' : 'Đổi email'}
               </Button>
@@ -319,6 +328,11 @@ export default function AccountSecurity() {
                     {deliveryLabels[challenge.deliveryStatus] || 'Chưa rõ trạng thái'} · Hết hạn:{' '}
                     {new Date(challenge.expiresAt).toLocaleString('vi-VN')}
                   </p>
+                  {challenge.deliveryStatus === 'QUEUED' && (
+                    <Button emphasis="outline" size="compact" onClick={() => action.mutate('status')}>
+                      Kiểm tra trạng thái gửi
+                    </Button>
+                  )}
                   <FormField
                     label="Mã xác nhận email"
                     inputMode="numeric"
