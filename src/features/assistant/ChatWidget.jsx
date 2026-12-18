@@ -22,8 +22,8 @@ function getStorageKey(userId) {
 
 function loadStoredConversation(userId) {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return null
-    const raw = window.sessionStorage.getItem(getStorageKey(userId))
+    if (typeof window === 'undefined' || !window.localStorage) return null
+    const raw = window.localStorage.getItem(getStorageKey(userId))
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (!parsed || !Array.isArray(parsed.messages) || !Array.isArray(parsed.history)) return null
@@ -39,12 +39,12 @@ function loadStoredConversation(userId) {
 
 function saveStoredConversation(userId, state) {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return
+    if (typeof window === 'undefined' || !window.localStorage) return
     if (state.messages.length === 0 && !state.sessionId) {
-      window.sessionStorage.removeItem(getStorageKey(userId))
+      window.localStorage.removeItem(getStorageKey(userId))
       return
     }
-    window.sessionStorage.setItem(getStorageKey(userId), JSON.stringify(state))
+    window.localStorage.setItem(getStorageKey(userId), JSON.stringify(state))
   } catch {
     // Ignore storage quota or private-mode errors.
   }

@@ -33,11 +33,11 @@ function CategoryContent({ categoryId, onCategoryChange }) {
   const categories = useCategories();
   const title = categories.find((c) => c.id === categoryId)?.name ?? "Tất cả sản phẩm";
 
-  const filterCount = appliedFilters.brands.length + appliedFilters.uses.length + appliedFilters.cpus.length + appliedFilters.screens.length + (appliedFilters.minRam > 0 ? 1 : 0) + (appliedFilters.minPrice > 15000000 || appliedFilters.maxPrice < 100000000 ? 1 : 0);
+  const filterCount = appliedFilters.brands.length + appliedFilters.uses.length + appliedFilters.cpus.length + appliedFilters.screens.length + (appliedFilters.minRam > 0 ? 1 : 0) + (appliedFilters.minPrice > initialCategoryFilters.minPrice || appliedFilters.maxPrice < initialCategoryFilters.maxPrice ? 1 : 0);
   const activeChips = [
     ...appliedFilters.brands.map((brand) => ({ key: `brand-${brand}`, label: brand, onRemove: () => removeValue("brands", brand) })),
     ...(appliedFilters.minRam ? [{ key: "ram", label: `RAM: ${appliedFilters.minRam}GB trở lên`, onRemove: () => updateFilters({ minRam: 0 }) }] : []),
-    ...(appliedFilters.minPrice > 15000000 || appliedFilters.maxPrice < 100000000 ? [{ key: "price", label: `Giá: ${formatVnd(appliedFilters.minPrice)}₫ - ${formatVnd(appliedFilters.maxPrice)}₫`, onRemove: () => updateFilters({ minPrice: initialCategoryFilters.minPrice, maxPrice: initialCategoryFilters.maxPrice }) }] : []),
+    ...(appliedFilters.minPrice > initialCategoryFilters.minPrice || appliedFilters.maxPrice < initialCategoryFilters.maxPrice ? [{ key: "price", label: `Giá: ${formatVnd(appliedFilters.minPrice)}₫ - ${formatVnd(appliedFilters.maxPrice)}₫`, onRemove: () => updateFilters({ minPrice: initialCategoryFilters.minPrice, maxPrice: initialCategoryFilters.maxPrice }) }] : []),
     ...appliedFilters.uses.map((use) => ({ key: `use-${use}`, label: use, onRemove: () => removeValue("uses", use) })),
     ...appliedFilters.cpus.map((cpu) => ({ key: `cpu-${cpu}`, label: cpu, onRemove: () => removeValue("cpus", cpu) })),
     ...appliedFilters.screens.map((screen) => ({ key: `screen-${screen}`, label: screen, onRemove: () => removeValue("screens", screen) })),

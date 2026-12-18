@@ -1,6 +1,6 @@
 export const initialCategoryFilters = {
   brands: [],
-  minPrice: 15000000,
+  minPrice: 0,
   maxPrice: 100000000,
   uses: [],
   minRam: 16,

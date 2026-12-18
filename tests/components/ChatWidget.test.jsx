@@ -10,6 +10,7 @@ import { renderWithProviders } from '../mocks/renderWithProviders';
 describe('ChatWidget', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.clear();
     window.sessionStorage.clear();
     HTMLDialogElement.prototype.show = vi.fn(function show() {
       this.setAttribute('open', '');

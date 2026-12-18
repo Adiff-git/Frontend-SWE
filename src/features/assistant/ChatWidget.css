@@ -584,8 +584,8 @@
 }
 
 .chat-widget__panel--expanded {
-  width: min(760px, calc(100vw - 32px));
-  height: min(85vh, 820px);
+  width: min(860px, calc(100vw - 32px));
+  height: min(88vh, 860px);
 }
 
 .chat-widget__expand {
