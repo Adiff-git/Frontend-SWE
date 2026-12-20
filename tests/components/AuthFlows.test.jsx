@@ -263,6 +263,39 @@ it('offers Google reauthentication when the proof expires in an open panel', asy
   }
 });
 
+it('shows the actual OTP recipient when switching from an email change to verification', async () => {
+  const user = userEvent.setup();
+  const current = 'current@example.com';
+  const next = 'next@example.com';
+  const challenge = { deliveryStatus: 'SENT', expiresAt: new Date(Date.now() + 600000).toISOString() };
+  createEmailChallenge
+    .mockResolvedValueOnce({ ...challenge, id: 'change' })
+    .mockResolvedValueOnce({ ...challenge, id: 'verify' })
+    .mockResolvedValueOnce({ ...challenge, id: 'resend' });
+  renderWithProviders(<AccountSecurity />, {
+    authValue: makeAuthValue({ user: { id: 1, email: current, emailVerified: false, hasLocalPassword: true } }),
+  });
+  await user.click(screen.getByRole('button', { name: 'Đổi email' }));
+  const email = screen.getByLabelText(/^Email mới/);
+  await user.clear(email);
+  await user.type(email, next);
+  await user.click(screen.getByRole('button', { name: 'Gửi mã tới email mới' }));
+  expect(await screen.findByText(/Đổi email · Nhận mã tại/)).toHaveTextContent(next);
+  await user.type(screen.getByLabelText(/^Mã xác nhận email/), '123456');
+  await user.click(screen.getByRole('button', { name: 'Xác thực' }));
+  expect(await screen.findByText(/Xác thực email hiện tại · Nhận mã tại/)).toHaveTextContent(current);
+  expect(createEmailChallenge).toHaveBeenLastCalledWith('REGISTRATION', current);
+  expect(screen.getByLabelText(/^Email hiện tại/)).toHaveValue(current);
+  expect(screen.getByLabelText(/^Mã xác nhận email/)).toHaveValue('');
+  createEmailChallenge.mockClear();
+  await user.click(screen.getByRole('button', { name: 'Gửi lại mã' }));
+  expect(createEmailChallenge).toHaveBeenCalledTimes(1);
+  expect(createEmailChallenge).toHaveBeenLastCalledWith('REGISTRATION', current);
+  await user.clear(screen.getByLabelText(/^Email hiện tại/));
+  expect(screen.getByRole('button', { name: 'Gửi mã tới email mới' })).toBeEnabled();
+  expect(screen.queryByLabelText(/^Mã xác nhận email/)).not.toBeInTheDocument();
+});
+
 it('refreshes queued delivery without sending another email', async () => {
   const user = userEvent.setup();
   const challenge = { id: 'queued', expiresAt: new Date(Date.now() + 600000).toISOString() };
@@ -307,6 +340,22 @@ it('discards the verification challenge when the recipient changes', async () =>
   expect(await screen.findByLabelText(/^Mã xác nhận email/i)).toBeInTheDocument();
   await user.clear(email);
   expect(screen.queryByLabelText(/^Mã xác nhận email/i)).not.toBeInTheDocument();
+});
+
+it.each([
+  ['LOGIN', 'để đăng nhập'],
+  ['LINK', 'để liên kết'],
+  ['REAUTH', 'tài khoản Google đã liên kết'],
+  [null, 'Không thể xác minh tài khoản Google. Vui lòng thử lại.'],
+])('explains an invalid Google identity for mode %s', async (mode, message) => {
+  if (mode) {
+    sessionStorage.setItem('googleFlow', JSON.stringify({ mode, expiresAt: new Date(Date.now() + 60000).toISOString() }));
+  }
+  renderWithProviders(<GoogleCallbackPage callback={{ failed: true, error: 'identity_invalid' }} />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(message);
+  if (mode !== 'REAUTH') expect(alert).not.toHaveTextContent('đã liên kết');
+  expect(sessionStorage.getItem('googleFlow')).toBeNull();
 });
 
 it('deduplicates Google exchange in StrictMode and discards a detached login on return', async () => {

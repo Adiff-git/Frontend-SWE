@@ -107,6 +107,7 @@ export default function AccountSecurity() {
         if (invalid) throw new Error(invalid);
         const result = await createEmailChallenge(nextPurpose, target);
         assertSession(owner);
+        setDestination(target);
         setPurpose(nextPurpose);
         setChallenge(result);
         setCode('');
@@ -240,6 +241,7 @@ export default function AccountSecurity() {
 
   const pending = action.isPending || deactivateMutation.isPending;
   const emailPanelOpen = activePanel === 'email';
+  const verifyingCurrentEmail = challenge && purpose === 'REGISTRATION';
   const googlePanelOpen = activePanel === 'google' && connection.data?.connected === false;
   const passwordPanelOpen = activePanel === 'password';
 
@@ -301,7 +303,7 @@ export default function AccountSecurity() {
             <fieldset disabled={pending} className="account-security__panel">
               <div className="account-security__email-row">
                 <FormField
-                  label="Email mới"
+                  label={verifyingCurrentEmail ? 'Email hiện tại' : 'Email mới'}
                   type="email"
                   placeholder="name@example.com"
                   value={destination}
@@ -316,14 +318,17 @@ export default function AccountSecurity() {
                   emphasis="outline"
                   size="compact"
                   className="account-security__email-send-btn"
-                  onClick={() => action.mutate('challenge')}
+                  onClick={() => action.mutate(verifyingCurrentEmail ? 'verify' : 'challenge')}
                 >
-                  Gửi mã tới email mới
+                  {verifyingCurrentEmail ? 'Gửi lại mã' : 'Gửi mã tới email mới'}
                 </Button>
               </div>
 
               {challenge && (
                 <div className="account-security__challenge-box">
+                  <p className="account-security__challenge-meta">
+                    {purpose === 'REGISTRATION' ? 'Xác thực email hiện tại' : 'Đổi email'} · Nhận mã tại <strong>{destination}</strong>
+                  </p>
                   <p role="status" className="account-security__challenge-meta">
                     {deliveryLabels[challenge.deliveryStatus] || 'Chưa rõ trạng thái'} · Hết hạn:{' '}
                     {new Date(challenge.expiresAt).toLocaleString('vi-VN')}

@@ -72,7 +72,8 @@ export async function finishGoogle(callback) {
   sessionStorage.removeItem(FLOW_KEY);
   if (callback?.failed) {
     const code = callback.error ? `GOOGLE_CALLBACK_${String(callback.error).toUpperCase()}` : 'GOOGLE_CALLBACK_FAILED';
-    throw new ApiError(400, 'Lượt xác thực Google không hoàn tất. Vui lòng thử lại.', { code });
+    const mode = Date.parse(flow?.expiresAt) > Date.now() ? flow.mode : undefined;
+    throw new ApiError(400, 'Lượt xác thực Google không hoàn tất. Vui lòng thử lại.', { code, mode });
   }
   if (!flow || !['LOGIN', 'LINK', 'REAUTH'].includes(flow.mode) || !/^[A-Za-z0-9_-]{43}$/.test(callback?.code || '') || !(Date.parse(flow.expiresAt) > Date.now())) {
     throw new ApiError(400, 'Lượt đăng nhập Google không còn hợp lệ. Vui lòng bắt đầu lại.');
