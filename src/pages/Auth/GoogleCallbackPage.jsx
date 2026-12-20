@@ -13,7 +13,16 @@ function googleCallbackErrorMessage(failure) {
     return 'Không thể kết nối tới Google lúc này. Vui lòng thử lại sau.';
   }
   if (failure?.code === 'GOOGLE_CALLBACK_IDENTITY_INVALID') {
-    return 'Google chưa xác nhận lại phiên đăng nhập mới. Hãy đăng nhập lại đúng tài khoản Google đã liên kết khi được yêu cầu.';
+    switch (failure.data?.mode) {
+      case 'LOGIN':
+        return 'Không thể xác minh tài khoản Google để đăng nhập. Vui lòng đăng nhập lại.';
+      case 'LINK':
+        return 'Không thể xác minh tài khoản Google để liên kết. Hãy thử liên kết lại trong hồ sơ.';
+      case 'REAUTH':
+        return 'Google chưa xác nhận lại phiên đăng nhập. Hãy thử lại bằng tài khoản Google đã liên kết.';
+      default:
+        return 'Không thể xác minh tài khoản Google. Vui lòng thử lại.';
+    }
   }
   if (failure?.code === 'HANDOFF_INVALID' || failure?.code === 'GOOGLE_ATTEMPT_INVALID') {
     return 'Tài khoản Google vừa chọn không khớp với tài khoản hiện tại hoặc phiên xác thực đã hết hạn. Vui lòng thử lại.';
