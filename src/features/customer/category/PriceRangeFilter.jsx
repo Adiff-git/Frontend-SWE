@@ -1,26 +1,29 @@
 import { useId, useState } from "react";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
-import { initialCategoryFilters } from "./categoryDefault";
 import PriceInput from "./PriceInput";
 import "./PriceRangeFilter.css";
 
-const { minPrice: MIN_PRICE, maxPrice: MAX_PRICE } = initialCategoryFilters;
-const STEP = 5000000;
-
 const formatVnd = (value) => new Intl.NumberFormat("vi-VN").format(value);
 
-export default function PriceRangeFilter({ filters, onChange }) {
+export default function PriceRangeFilter({ filters, priceRange, onChange }) {
+  const MIN_PRICE = priceRange?.min ?? 0;
+  const MAX_PRICE = priceRange?.max ?? 100000000;
+  const min = filters.minPrice ?? MIN_PRICE;
+  const max = filters.maxPrice ?? MAX_PRICE;
+  const unlimited = priceRange?.max == null && filters.maxPrice == null;
   const titleId = useId();
   const [isCustomOpen, setIsCustomOpen] = useState(false);
 
   // Shared by the sliders and the typed inputs, so both follow the same rules:
   // MIN_PRICE <= minPrice <= maxPrice <= MAX_PRICE
   function changeMin(value) {
-    onChange("minPrice", Math.min(Math.max(Number(value), MIN_PRICE), filters.maxPrice));
+    const next = Math.min(Math.max(Number(value), MIN_PRICE), max);
+    onChange("minPrice", next === MIN_PRICE ? null : next);
   }
 
   function changeMax(value) {
-    onChange("maxPrice", Math.max(Math.min(Number(value), MAX_PRICE), filters.minPrice));
+    const next = Math.max(Math.min(Number(value), MAX_PRICE), min);
+    onChange("maxPrice", next === MAX_PRICE ? null : next);
   }
 
   return (
@@ -43,20 +46,20 @@ export default function PriceRangeFilter({ filters, onChange }) {
           {isCustomOpen ? (
             <PriceInput
               label="Nhập giá thấp nhất"
-              value={filters.minPrice}
+              value={min}
               emptyValue={MIN_PRICE}
               onCommit={changeMin}
             />
           ) : (
-            <strong>{formatVnd(filters.minPrice)}₫</strong>
+            <strong>{formatVnd(min)}₫</strong>
           )}
           <input
             aria-label="Giá thấp nhất"
             type="range"
             min={MIN_PRICE}
             max={MAX_PRICE}
-            step={STEP}
-            value={filters.minPrice}
+            step={1}
+            value={min}
             onChange={(event) => changeMin(event.target.value)}
           />
         </label>
@@ -65,22 +68,22 @@ export default function PriceRangeFilter({ filters, onChange }) {
           {isCustomOpen ? (
             <PriceInput
               label="Nhập giá cao nhất"
-              value={filters.maxPrice}
+              value={max}
               emptyValue={MAX_PRICE}
-              placeholder="Không giới hạn"
-              isUnlimited={filters.maxPrice === MAX_PRICE}
+              placeholder={priceRange?.max == null ? "Không giới hạn" : formatVnd(MAX_PRICE)}
+              isUnlimited={unlimited}
               onCommit={changeMax}
             />
           ) : (
-            <strong>{filters.maxPrice === MAX_PRICE ? "Không giới hạn" : `${formatVnd(filters.maxPrice)}₫`}</strong>
+            <strong>{unlimited ? "Không giới hạn" : `${formatVnd(max)}₫`}</strong>
           )}
           <input
             aria-label="Giá cao nhất"
             type="range"
             min={MIN_PRICE}
             max={MAX_PRICE}
-            step={STEP}
-            value={filters.maxPrice}
+            step={1}
+            value={max}
             onChange={(event) => changeMax(event.target.value)}
           />
         </label>
@@ -88,7 +91,7 @@ export default function PriceRangeFilter({ filters, onChange }) {
 
       <div className="category-price-filter__endpoints">
         <span>{formatVnd(MIN_PRICE)}₫</span>
-        <span>Không giới hạn</span>
+        <span>{priceRange?.max == null ? "Không giới hạn" : formatVnd(MAX_PRICE) + "₫"}</span>
       </div>
     </div>
   );

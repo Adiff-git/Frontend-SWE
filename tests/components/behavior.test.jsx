@@ -25,14 +25,14 @@ function Location() {
 
 function show(content, path = '/', auth = customer) {
   render(<MemoryRouter initialEntries={[path]}><AuthContext.Provider value={auth}>
-    {content}<Location />
+    <QueryClientProvider client={new QueryClient()}>{content}<Location /></QueryClientProvider>
   </AuthContext.Provider></MemoryRouter>);
 }
 
 beforeEach(() => {
   vi.stubEnv('VITE_USE_MOCKS', 'false');
   vi.spyOn(api, 'post').mockResolvedValue({});
-  vi.spyOn(api, 'get').mockImplementation(async path => path === '/api/categories'
+  vi.spyOn(api, 'get').mockImplementation(async path => ['/api/categories', '/api/brands'].includes(path)
     ? [] : { items: [product], totalItems: 1 });
 });
 
@@ -43,9 +43,7 @@ it('refreshes admin click and search totals even when both rankings are empty', 
   };
   api.get.mockResolvedValueOnce({ ...overview, counts: { PRODUCT_CLICK: 41, SEARCH: 71 } })
     .mockResolvedValueOnce({ ...overview, counts: { PRODUCT_CLICK: 42, SEARCH: 72 } });
-  show(<QueryClientProvider client={new QueryClient()}>
-    <LiveStatisticsScreen />
-  </QueryClientProvider>, '/admin/statistics?tab=behavior', {
+  show(<LiveStatisticsScreen />, '/admin/statistics?tab=behavior', {
     status: 'authenticated', user: { roles: ['ROLE_ADMIN'] },
   });
   expect(await screen.findByText('41')).toBeInTheDocument();
@@ -65,9 +63,7 @@ afterEach(() => {
 
 it('counts comparison searches after typing settles, including a repeat after clearing', async () => {
   vi.useFakeTimers();
-  show(<QueryClientProvider client={new QueryClient()}>
-    <ComparisonPage />
-  </QueryClientProvider>, '/compare');
+  show(<ComparisonPage />, '/compare');
   const type = value => fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
   const advance = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   type('Ph');

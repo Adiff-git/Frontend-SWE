@@ -10,11 +10,6 @@ export function compareProducts(ids, { signal } = {}) {
   );
 }
 
-// GET /api/categories — flat list: { id, name, parentCategoryId }
-export function listCategories({ signal } = {}) {
-  return api.get('/api/categories', undefined, { auth: false, signal });
-}
-
 // GET /api/products — candidates for the picker grid (category and/or text query).
 export function listCandidateProducts({ categoryId, q, size = 12, signal } = {}) {
   const timeout = AbortSignal.timeout(15_000);

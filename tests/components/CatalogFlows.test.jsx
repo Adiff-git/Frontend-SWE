@@ -1,3 +1,4 @@
+import { brands, laptopFilters } from '../mocks/catalogFilters';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
@@ -24,6 +25,8 @@ function catalog(results, url = '/products') {
   const list = vi.fn(results);
   vi.spyOn(api, 'get').mockImplementation(async (path, params) => {
     if (path === '/api/categories') return [{ id: 'tech', name: 'Laptop' }];
+    if (path === '/api/brands') return brands;
+    if (path === '/api/categories/tech/filters') return laptopFilters;
     if (path !== '/api/products') throw new Error(path);
     const items = list(params);
     return Array.isArray(items) ? { items, totalItems: items.length } : items;
@@ -102,8 +105,9 @@ it('clamps a minimum price above the maximum before sending the request', async 
 
 it('combines minimum RAM and screen size in one category request', async () => {
   const list = catalog(() => [laptop], '/products?categoryId=tech');
-  fireEvent.click(await screen.findByText('16GB'));
-  fireEvent.click(screen.getByText('13–15 inch'));
+  fireEvent.change(await screen.findByLabelText('RAM tối thiểu'), { target: { value: '16' } });
+  fireEvent.change(screen.getByLabelText('Màn hình tối thiểu'), { target: { value: '13' } });
+  fireEvent.change(screen.getByLabelText('Màn hình tối đa'), { target: { value: '15' } });
   fireEvent.click(screen.getByText('Áp dụng bộ lọc'));
   await screen.findByText(laptop.name);
   expect(JSON.parse(list.mock.lastCall[0].specFilters)).toEqual([
@@ -115,7 +119,7 @@ it('combines minimum RAM and screen size in one category request', async () => {
 it('recovers from an empty brand and price combination by clearing filters', async () => {
   catalog(({ brandId, maxPrice }) => brandId && maxPrice ? [] : [laptop]);
   await screen.findByText(laptop.name);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Dell' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Dell' }));
   fireEvent.change(screen.getByLabelText('Giá cao nhất'), { target: { value: '5000000' } });
   fireEvent.click(screen.getByText('Áp dụng bộ lọc'));
   await screen.findByText(/Hãy thử bỏ bớt bộ lọc/);

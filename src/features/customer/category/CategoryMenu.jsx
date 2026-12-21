@@ -5,7 +5,7 @@ import grid from '../../../assets/auth/grid.svg';
 
 export default function CategoryMenu() {
   const location = useLocation();
-  const categories = useCategories();
+  const { data: categories = [] } = useCategories();
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
