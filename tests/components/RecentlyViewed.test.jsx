@@ -1,4 +1,4 @@
-﻿import { StrictMode } from 'react';
+import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -16,22 +16,28 @@ vi.mock('../../src/api/products', () => ({ getProductDetail: vi.fn() }));
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('VITE_USE_MOCKS', 'false');
-  getProductDetail.mockImplementation(async id => ({ name: id, variants: [] }));
 });
 
-const events = (...ids) => ids.map(productId => ({ productId }));
+const items = (...ids) => ids.map(id => ({ product: { id, name: id } }));
 
-it('keeps the newest view across pages, skips missing products and preserves leftovers', async () => {
-  api.get.mockResolvedValueOnce({ items: events('gone', 'A', 'A'), totalPages: 2 })
-    .mockResolvedValueOnce({ items: events('A', 'B', 'C'), totalPages: 2 });
-  getProductDetail.mockRejectedValueOnce({ status: 404 });
+it('loads one dedicated request per page without product detail requests', async () => {
+  const product = {
+    id: 'A', name: 'Phone', primaryImageUrl: '/a.jpg',
+    displayPrice: { amount: 12000 }, availability: { status: 'IN_STOCK' },
+  };
+  api.get.mockResolvedValueOnce({ items: [{ product }], page: 0, totalPages: 2 })
+    .mockResolvedValueOnce({ items: items('B'), page: 1, totalPages: 2 });
   const signal = new AbortController().signal;
-  const first = await loadRecent({ signal }, 2);
-  expect(first.cards.map(card => card.id)).toEqual(['A', 'B']);
-  const last = await loadRecent({ signal, pageParam: first.next }, 2);
-  expect(last.cards.map(card => card.id)).toEqual(['C']);
+  const first = await loadRecent({ signal }, 12);
+  expect(first.cards[0]).toMatchObject({ id: 'A', image: '/a.jpg', price: '12.000₫', status: 'Còn hàng' });
+  expect(first.next).toBe(1);
+  const last = await loadRecent({ signal, pageParam: first.next }, 12);
+  expect(last.cards[0]).toMatchObject({ id: 'B', price: null, status: '' });
   expect(last.next).toBeUndefined();
-  expect(getProductDetail).toHaveBeenCalledTimes(4);
+  expect(api.get.mock.calls).toEqual([0, 1].map(page => [
+    '/api/me/recently-viewed', { page, size: 12 }, { signal },
+  ]));
+  expect(getProductDetail).not.toHaveBeenCalled();
 });
 
 it('tracks only successful signed-in views once and allows revisits', () => {
@@ -57,7 +63,7 @@ it('tracks only successful signed-in views once and allows revisits', () => {
 });
 
 it('loads five previews on demand and closes on Escape', async () => {
-  api.get.mockResolvedValue({ items: events('A', 'B', 'C', 'D', 'E', 'F'), totalPages: 1 });
+  api.get.mockResolvedValue({ items: items('A', 'B', 'C', 'D', 'E'), page: 0, totalPages: 2 });
   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>
     <AuthContext.Provider value={{ status: 'authenticated' }}><HistoryMenu authenticated /></AuthContext.Provider>
   </QueryClientProvider></MemoryRouter>);
@@ -65,7 +71,9 @@ it('loads five previews on demand and closes on Escape', async () => {
   const button = screen.getByRole('button');
   fireEvent.click(button);
   expect(await screen.findByText('E')).toBeInTheDocument();
-  expect(getProductDetail).toHaveBeenCalledTimes(5);
+  expect(api.get).toHaveBeenCalledTimes(1);
+  expect(api.get).toHaveBeenCalledWith('/api/me/recently-viewed', { page: 0, size: 5 }, expect.anything());
+  expect(getProductDetail).not.toHaveBeenCalled();
   fireEvent.keyDown(button, { key: 'Escape' });
   expect(screen.queryByText('E')).toBeNull();
 });
