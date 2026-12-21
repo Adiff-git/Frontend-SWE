@@ -6,5 +6,9 @@
 .product-detail__state a { color: var(--color-brand-strong); font-weight: 600; }
 .product-detail__state button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 10px; color: var(--color-text-inverse); background: var(--color-brand-strong); font-weight: 700; cursor: pointer; }
 .product-detail__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.product-description { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.product-description__text { margin: 20px 0 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.product-description__text[data-collapsed="true"] { max-height: 6lh; overflow: hidden; }
+.product-description button { margin-top: 8px; padding: 10px 0; background: transparent; border: 0; color: var(--color-brand-strong); font-weight: 600; cursor: pointer; }
 .product-detail__compare { padding: 8px 16px; border: 1px solid currentColor; border-radius: 8px; text-decoration: none; font-weight: 600; }
 @media (max-width: 700px) { .product-detail__container { padding: 24px 16px 48px; } .product-detail__breadcrumb { margin-bottom: 20px; } .product-detail__section-title { font-size: 30px; } }
