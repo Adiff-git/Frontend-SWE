@@ -1,4 +1,4 @@
-﻿import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import useAuth from '../../../hooks/useAuth';
 import ProductCard from '../products/ProductCard';
@@ -11,7 +11,7 @@ export default function RecentlyViewed({ preview = false }) {
   const query = useInfiniteQuery({
     queryKey: ['recentlyViewed', user?.id, generation, preview],
     enabled,
-    initialPageParam: null,
+    initialPageParam: 0,
     queryFn: context => loadRecent(context, preview ? 5 : 12, generation),
     getNextPageParam: page => page.next,
     gcTime: 0,
