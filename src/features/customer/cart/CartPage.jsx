@@ -5,6 +5,7 @@ import CartSummary from './CartSummary.jsx';
 import VoucherPicker from './VoucherPicker.jsx';
 import useCart from './useCart.js';
 import useVoucherWallet from './useVoucherWallet.js';
+import Breadcrumb from '../../../components/Breadcrumb.jsx';
 import './CartPage.css';
 
 export default function CartPage() {
@@ -35,7 +36,7 @@ export default function CartPage() {
 
   return (
     <main className="cart-page__container">
-      <p className="cart-page__breadcrumb">Trang chủ / Giỏ hàng</p>
+      <Breadcrumb className="cart-page__breadcrumb" items={[{ label: 'Giỏ hàng' }]} />
       <h1 className="cart-page__title">Giỏ hàng của bạn</h1>
       <p className="cart-page__subtitle">Kiểm tra sản phẩm và mã giảm giá trước khi tiếp tục.</p>
       <CartNotice message={message} tone={cart.isError || cart.notice.startsWith('Không') ? 'error' : 'info'} />

@@ -1,7 +1,7 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import AccountSidebar from './AccountSidebar';
 import StoreFooter from '../../../components/StoreFooter';
-import houseIcon from '../../../assets/account/house.svg';
+import Breadcrumb from '../../../components/Breadcrumb';
 import './AccountLayout.css';
 
 const BREADCRUMB_MAP = {
@@ -21,21 +21,12 @@ export default function AccountLayout() {
   return (
     <div className="account-layout">
       <div className="account-layout__container">
-        {/* Breadcrumb */}
-        <nav className="account-layout__breadcrumb" aria-label="Đường dẫn điều hướng">
-          <Link to="/" className="account-layout__breadcrumb-link account-layout__breadcrumb-home">
-            <img src={houseIcon} alt="" className="account-layout__breadcrumb-icon" width="14" height="14" />
-            <span>Trang chủ</span>
-          </Link>
-          <span className="account-layout__breadcrumb-separator" aria-hidden="true">/</span>
-          <Link to="/profile/info" className="account-layout__breadcrumb-link">
-            Tài khoản
-          </Link>
-          <span className="account-layout__breadcrumb-separator" aria-hidden="true">/</span>
-          <span className="account-layout__breadcrumb-current" aria-current="page">
-            {currentSection}
-          </span>
-        </nav>
+        <Breadcrumb
+          items={[
+            { label: 'Tài khoản', to: '/profile/info' },
+            { label: currentSection },
+          ]}
+        />
 
         {/* Content columns */}
         <div className="account-layout__content">

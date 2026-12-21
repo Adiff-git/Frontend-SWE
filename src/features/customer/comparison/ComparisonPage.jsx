@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import "../storefront/StorefrontPage.css";
 import "./ComparisonPage.css";
-import ComparisonBreadcrumb from "./ComparisonBreadcrumb.jsx";
+import Breadcrumb from "../../../components/Breadcrumb.jsx";
 import ComparisonProductCard from "./ComparisonProductCard.jsx";
 import ComparisonProductPicker from "./ComparisonProductPicker.jsx";
 import ComparisonPickerFilters from "./ComparisonPickerFilters.jsx";
@@ -52,7 +52,13 @@ export default function ComparisonPage() {
   return (
     <main className="storefront comparison-page" data-node-id="385:5675">
       <div className="comparison-page__content">
-        <ComparisonBreadcrumb />
+        <Breadcrumb
+          data-node-id="385:5676"
+          items={[
+            { label: "Sản phẩm", to: "/products" },
+            { label: "So sánh sản phẩm" },
+          ]}
+        />
         <header className="comparison-page__heading">
           <h1 className="comparison-page__title" data-node-id="385:5684">So sánh sản phẩm</h1>
           <p className="comparison-page__description" data-node-id="385:5702">
