@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
+import { AuthContext } from '../auth/authContext';
+import { trackBehavior } from '../behavior/trackBehavior';
 import { useQuery } from '@tanstack/react-query';
 import { getProductDetail } from '../../../api/products.js';
 import { listCandidateProducts } from './comparisonApi.js';
@@ -39,6 +41,15 @@ export default function useComparisonCandidates({
 
   const categoryId = lockedCategoryId ?? chosenCategoryId ?? null;
   const q = normalizeQuery(query);
+  const auth = useContext(AuthContext);
+  const previousQuery = useRef('');
+
+  // Count the debounced search once, independently of filters, retries and cache hits.
+  useEffect(() => {
+    if (previousQuery.current === q) return;
+    previousQuery.current = q;
+    if (q) void trackBehavior(auth, { eventType: 'SEARCH', searchQuery: q });
+  }, [auth, q]);
 
   const listQuery = useQuery({
     queryKey: ['comparison', 'candidates', categoryId, q, size],

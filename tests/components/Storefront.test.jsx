@@ -1,3 +1,4 @@
+import { brands, laptopFilters } from '../mocks/catalogFilters';
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -40,6 +41,8 @@ beforeEach(() => {
   api.get.mockReset().mockImplementation((path, params, options) => {
     if (path === "/api/homepage") return homepage(options);
     if (path === "/api/categories") return Promise.resolve([{ id: "cat", name: "Máy ảnh", parentCategoryId: null }]);
+    if (path === "/api/brands") return Promise.resolve(brands);
+    if (path === "/api/categories/cat/filters") return Promise.resolve(laptopFilters);
     if (path === "/api/products") return catalog(params, options);
     return feed(path, params, options);
   });
@@ -143,9 +146,11 @@ it("combines category and brand IDs and resets paging for discovery", async () =
   fireEvent.click(await screen.findByRole("button", { name: "Máy ảnh" }));
   await screen.findByText("Catalog item");
   expect(catalog.mock.lastCall[0].categoryId).toBe("cat");
-  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "2672986e-5795-5950-87ad-8dc8391c546e" } });
+  await screen.findByRole("option", { name: "Dell" });
+  expect(screen.queryByRole("option", { name: "Apple" })).toBeNull();
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "new-dell" } });
   fireEvent.click(await screen.findByRole("button", { name: "Trang sau" }));
-  expect(catalog.mock.lastCall[0]).toMatchObject({ categoryId: "cat", brandId: "2672986e-5795-5950-87ad-8dc8391c546e", page: 1 });
+  expect(catalog.mock.lastCall[0]).toMatchObject({ categoryId: "cat", brandId: "new-dell", page: 1 });
   fireEvent.click(screen.getByRole("button", { name: /Máy ảnh · Giá/ }));
   expect(catalog.mock.lastCall[0]).toMatchObject({ categoryId: "cat", sort: "price-asc", page: 0 });
   expect(catalog.mock.lastCall[0].brandId).toBeUndefined();
@@ -163,15 +168,17 @@ it("returns to recommendations after catalog failure", async () => {
   await screen.findByText("Recommended");
 });
 
-it("shows live child categories and all artifact brands without requesting details", async () => {
+it("shows live child categories and live brands without requesting details", async () => {
   feed.mockResolvedValue(results("Recommended"));
   api.get.mockImplementation((path, params, options) => {
     if (path === "/api/homepage") return homepage(options);
     if (path === "/api/categories") return Promise.resolve([
       { id: "root", name: "Electronics", parentCategoryId: null },
-      { id: "31549723-c1a2-56a6-a1a1-64da36e16f65", name: "Máy tính xách tay", parentCategoryId: "root" },
+      { id: "renamed-category", name: "Máy tính xách tay", parentCategoryId: "root" },
       { id: "other", name: "Máy ảnh", parentCategoryId: "root" },
     ]);
+    if (path === "/api/brands") return Promise.resolve(brands);
+    if (path === "/api/categories/cat/filters") return Promise.resolve(laptopFilters);
     if (path === "/api/products") return catalog(params, options);
     return feed(path, params, options);
   });
@@ -179,8 +186,8 @@ it("shows live child categories and all artifact brands without requesting detai
   await screen.findByText("Recommended");
   expect(await screen.findByRole("button", { name: "Máy tính xách tay" })).toBeInTheDocument();
   expect(screen.queryByText(/Electronics/)).toBeNull();
-  expect(screen.getAllByRole("option")).toHaveLength(26);
-  expect(api.get.mock.calls.map(([path]) => path)).toEqual(["/api/recommendations", "/api/homepage", "/api/categories"]);
+  expect(screen.getAllByRole("option")).toHaveLength(3);
+  expect(api.get.mock.calls.map(([path]) => path).sort()).toEqual(["/api/brands", "/api/categories", "/api/homepage", "/api/recommendations"]);
   fireEvent.click(screen.getByRole("button", { name: "Apple" }));
-  expect(catalog.mock.lastCall[0].brandId).toBe("2672986e-5795-5950-87ad-8dc8391c546e");
+  expect(catalog.mock.lastCall[0].brandId).toBe("new-apple");
 });

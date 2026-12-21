@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import useCategoryProducts from "./useCategory";
-import useCategories from "./useCategories";
+import useCategories, { useCatalogFilters } from "./useCategories";
 import ActiveFilterBar from "./ActiveFilterBar.jsx";
 import BreadcrumbNav from "./BreadcrumbNav.jsx";
 import CategoryFilters from "./CategoryFilters.jsx";
@@ -9,7 +9,7 @@ import CategoryHeading from "./CategoryHeading.jsx";
 import CategoryPagination from "./CategoryPagination.jsx";
 import CategoryProductGrid from "./CategoryProductGrid.jsx";
 import { initialCategoryFilters } from "./categoryDefault";
-import { brandOptions } from "./brandOptions";
+import { specLabel, describeSpec } from "./specifications";
 import "../storefront/StorefrontPage.css";
 import "./CategoryPage.css";
 
@@ -38,34 +38,44 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
   const [page, setPage] = useState(1);
 
   const { products, total, loading, error } = useCategoryProducts(categoryId, appliedFilters, sortBy, page, q);
-  const categories = useCategories();
+  const categoryQuery = useCategories();
+  const categories = categoryQuery.data ?? [];
+  const metadata = useCatalogFilters(categoryId);
+  const { brands = [] } = metadata.data ?? {};
   const title = q ? `Kết quả tìm kiếm cho “${q}”`
     : categories.find((c) => c.id === categoryId)?.name ?? "Tất cả sản phẩm";
 
   const { minPrice, maxPrice } = appliedFilters;
-  const hasPriceFilter = minPrice > initialCategoryFilters.minPrice || maxPrice < initialCategoryFilters.maxPrice;
-  const priceLabel = maxPrice === initialCategoryFilters.maxPrice
-    ? `Từ ${formatVnd(minPrice)}₫`
-    : `${formatVnd(minPrice)}₫ - ${formatVnd(maxPrice)}₫`;
+  const priceLabel = [minPrice != null && 'Từ ' + formatVnd(minPrice) + '₫',
+    maxPrice != null && 'đến ' + formatVnd(maxPrice) + '₫'].filter(Boolean).join(' ');
   const activeChips = [
-    ...brandOptions.filter(({ value }) => appliedFilters.brands.includes(value)).map(({ value, label }) => ({
+    ...appliedFilters.brands.map(value => ({
       key: `brand-${value}`,
-      label,
+      label: brands.find(brand => brand.id === value)?.name ?? value,
       onRemove: () => removeValue("brands", value),
     })),
-    ...(appliedFilters.minRam ? [{ key: "ram", label: `RAM: ${appliedFilters.minRam}GB trở lên`, onRemove: () => updateFilters({ minRam: 0 }) }] : []),
-    ...(hasPriceFilter ? [{
+    ...(priceLabel ? [{
       key: "price",
-      label: `Giá: ${priceLabel}`,
-      onRemove: () => updateFilters({
-        minPrice: initialCategoryFilters.minPrice,
-        maxPrice: initialCategoryFilters.maxPrice,
-      }),
+      label: "Giá: " + priceLabel,
+      onRemove: () => updateFilters({ minPrice: null, maxPrice: null }),
     }] : []),
-    ...appliedFilters.uses.map((use) => ({ key: `use-${use}`, label: use, onRemove: () => removeValue("uses", use) })),
-    ...appliedFilters.cpus.map((cpu) => ({ key: `cpu-${cpu}`, label: cpu, onRemove: () => removeValue("cpus", cpu) })),
-    ...appliedFilters.screens.map((screen) => ({ key: `screen-${screen}`, label: screen, onRemove: () => removeValue("screens", screen) })),
+    ...Object.entries(appliedFilters.specs).map(([key, predicate]) => ({
+      key: "spec-" + key,
+      label: specLabel(key) + ": " + describeSpec(predicate),
+      onRemove: () => removeSpec(key),
+    })),
   ];
+
+  function removeSpec(key) {
+    function withoutSpec(current) {
+      const specs = { ...current.specs };
+      delete specs[key];
+      return { ...current, specs };
+    }
+    setAppliedFilters(withoutSpec);
+    setFilterDraft(withoutSpec);
+    setPage(1);
+  }
 
   function updateFilters(patch) {
     setAppliedFilters((current) => ({ ...current, ...patch }));
@@ -101,7 +111,8 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
         <ActiveFilterBar chips={activeChips} onClearAll={clearFilters} />
         <div className="category-page__layout" data-node-id="299:462">
           <CategoryFilters
-            categories={categories}
+            categoryQuery={categoryQuery}
+            metadata={metadata}
             categoryId={categoryId}
             onCategoryChange={onCategoryChange}
             count={activeChips.length}
@@ -127,7 +138,8 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
                 </div>
               ) : (
                 <>
-                  <CategoryProductGrid products={products} />
+                  <CategoryProductGrid products={products}
+                    sourceContext={q ? "SEARCH_RESULTS" : categoryId ? "CATEGORY_LIST" : "PRODUCT_LIST"} />
                   <CategoryPagination page={page} onPageChange={setPage} total={total} shown={products.length} />
                 </>
               )}

@@ -9,6 +9,7 @@ import VoucherPicker from "./VoucherPicker.jsx";
 import useCheckout from "./useCheckout.js";
 import { paymentLink } from "./paymentLink.js";
 import "../storefront/StorefrontPage.css";
+import Breadcrumb from "../../../components/Breadcrumb.jsx";
 import "./CheckoutPage.css";
 
 export default function CheckoutPage() {
@@ -59,7 +60,14 @@ export default function CheckoutPage() {
 
   return <main className="storefront checkout-page" data-node-id="299:1930">
     <div className="checkout-page__container" data-node-id="299:1931">
-      <div className="checkout-page__breadcrumb" data-node-id="299:1932"><span>Giỏ hàng</span><span>/</span><strong>Thanh toán</strong></div>
+      <Breadcrumb
+        className="checkout-page__breadcrumb"
+        data-node-id="299:1932"
+        items={[
+          { label: "Giỏ hàng", to: "/cart" },
+          { label: "Thanh toán" },
+        ]}
+      />
       <div className="checkout-page__layout" data-node-id="299:1936">
         <div className="checkout-page__form">
           <CheckoutDelivery

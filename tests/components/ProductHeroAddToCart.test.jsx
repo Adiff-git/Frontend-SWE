@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router-dom';
 import { guestAuthValue } from '../mocks/authFixtures.js';
@@ -32,6 +32,49 @@ function LocationProbe() {
     </div>
   );
 }
+
+describe('ProductHero images and promotions', () => {
+  it('uses the first ordered image without a primary image and hides broken media', () => {
+    const product = toProductHeroView({
+      ...rawProductWithVariants, primaryImageUrl: null,
+      images: [{ url: '/back.jpg', displayOrder: 2 }, { url: '/front.jpg', displayOrder: 1 }],
+    });
+    renderWithProviders(<ProductHero product={product} />);
+    const image = screen.getByRole('img');
+    expect(image).toHaveAttribute('src', '/front.jpg');
+    expect(image).toBeVisible();
+    fireEvent.error(image);
+    expect(image).not.toBeVisible();
+  });
+
+  it('shows the selling price, original price and discount for an active promotion', () => {
+    const product = toProductHeroView({
+      ...rawProductWithVariants,
+      variants: [{
+        ...rawProductWithVariants.variants[0], sellingPrice: { amount: '8000000' },
+        pricing: { originalPrice: { amount: '10000000' }, directUnitDiscount: { amount: '2000000' } },
+      }],
+    });
+    renderWithProviders(<ProductHero product={product} />);
+    expect(screen.getByText('8.000.000₫', { selector: 'strong' })).toBeVisible();
+    expect(screen.getByText('10.000.000₫', { selector: 'del' })).toBeVisible();
+    expect(screen.getByText('-20%')).toBeVisible();
+  });
+
+  it('hides the original price and percentage without an active discount', () => {
+    const product = toProductHeroView({
+      ...rawProductWithVariants,
+      variants: [{
+        ...rawProductWithVariants.variants[0], sellingPrice: { amount: '8000000' },
+        pricing: { originalPrice: { amount: '10000000' }, directUnitDiscount: { amount: '0' } },
+      }],
+    });
+    renderWithProviders(<ProductHero product={product} />);
+    expect(screen.getByText('8.000.000₫', { selector: 'strong' })).toBeVisible();
+    expect(screen.queryByText('10.000.000₫')).toBeNull();
+    expect(screen.queryByText(/-\d+%/)).toBeNull();
+  });
+});
 
 describe('ProductHero add-to-cart', () => {
   beforeEach(() => {
