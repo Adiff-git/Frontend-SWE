@@ -1,0 +1,49 @@
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-family-body, 'Be Vietnam Pro', sans-serif);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary, #5f5f66);
+}
+
+.breadcrumb__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary, #5f5f66);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.breadcrumb__link:hover {
+  color: var(--color-brand, #0055d6);
+}
+
+.breadcrumb__home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.breadcrumb__icon {
+  width: 14px;
+  height: 14px;
+}
+
+.breadcrumb__separator {
+  color: var(--color-text-muted, #8e8e96);
+  user-select: none;
+}
+
+.breadcrumb__item {
+  color: var(--color-text-secondary, #5f5f66);
+}
+
+.breadcrumb__current {
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text, #1d1d1f);
+  font-size: 14px;
+}
