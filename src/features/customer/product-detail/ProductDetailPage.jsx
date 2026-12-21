@@ -3,6 +3,7 @@ import "../storefront/StorefrontPage.css";
 import "./ProductDetailPage.css";
 import useProductDetail from "./useProductDetail.js";
 import ProductHero from "./ProductHero.jsx";
+import ProductDescription from "./ProductDescription.jsx";
 import ProductReviews from "./ProductReviews.jsx";
 import SimilarProducts from "./SimilarProducts.jsx";
 import ShareProduct from "./ShareProduct.jsx";
@@ -64,6 +65,7 @@ export default function ProductDetailPage() {
             </Link>
           </div>
         </ProductHero>
+        <ProductDescription key={id} description={data.description} />
         <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>
