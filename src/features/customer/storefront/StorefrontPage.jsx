@@ -62,7 +62,7 @@ export default function StorefrontPage() {
         {homepage.data?.featuredProducts.length > 0 && (
           <section className="featured" aria-labelledby="promoted-title">
             <div className="featured__heading">
-              <h2 className="featured__title" id="promoted-title">Sản phẩm nôi bật</h2>
+              <h2 className="featured__title" id="promoted-title">Sản phẩm nổi bật</h2>
             </div>
             <div className="product-grid">
               {homepage.data.featuredProducts.map(product => (
