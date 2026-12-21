@@ -2,7 +2,7 @@ import useAddToCart from "../cart/useAddToCart.js";
 import ProductCard from "../products/ProductCard.jsx";
 import "./CategoryProductGrid.css";
 
-const formatVnd = (value) => `${new Intl.NumberFormat("vi-VN").format(value)}₫`;
+const formatVnd = (value) => value == null ? null : `${new Intl.NumberFormat("vi-VN").format(value)}₫`;
 
 export default function CategoryProductGrid({ products }) {
   const { addToCart, addedProducts, addingProductId, message } = useAddToCart();

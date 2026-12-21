@@ -191,14 +191,35 @@ it('keeps listing prices and card actions specific to each feature', async () =>
   const category = await getCategoryProducts({ filters: initialCategoryFilters, page: 1 });
   const base = { id: 'p', name: 'Phone', image: '/phone.jpg', inStock: true };
   const card = { ...base, variantId: 'v', status: 'Sẵn hàng' };
-  expect(category.items[0]).toEqual({ ...card, price: 12000 });
+  expect(category.items[0]).toEqual({ ...card, price: 12000, oldPrice: 14000, badge: null });
   expect(toCandidate(item)).toEqual({ ...base, price: 12000, oldPrice: 14000 });
   const product = toProductCard(item);
-  expect(product).toEqual({ ...card, price: '12.000₫', category: '' });
+  expect(product).toEqual({ ...card, price: '12.000₫', oldPrice: '14.000₫', badge: null, category: '' });
 
   const onAdd = vi.fn();
   render(<MemoryRouter><ProductCard product={product} onAddToCart={onAdd} /></MemoryRouter>);
   expect(screen.getByRole('link')).toHaveAttribute('href', '/products/p');
   fireEvent.click(screen.getByRole('button', { name: 'Chọn mua' }));
   expect(onAdd).toHaveBeenCalledWith(product);
+});
+
+it('shows the effective price, crossed-out original and sale badge on promoted listings', async () => {
+  const item = {
+    id: 'sale', name: 'Phone', displayPrice: { amount: '15000' },
+    pricing: { originalPrice: { amount: '15000' }, effectivePrice: { amount: '12000' }, salePercentage: '20.00' },
+  };
+  vi.spyOn(api, 'get').mockResolvedValue({ items: [item], totalItems: 1 });
+  const category = await getCategoryProducts({ filters: initialCategoryFilters, page: 1 });
+  expect(category.items[0]).toMatchObject({ price: 12000, oldPrice: 15000, badge: '-20%' });
+  render(<MemoryRouter><ProductCard product={toProductCard(item)} readOnly /></MemoryRouter>);
+  expect(screen.getByText('12.000₫')).toBeInTheDocument();
+  expect(screen.getByText('15.000₫').tagName).toBe('DEL');
+  expect(screen.getByText('-20%')).toHaveClass('product-card__badge--sale');
+});
+
+it('hides promotion details for regular and unpriced products', () => {
+  const displayPrice = { amount: 12000 };
+  const pricing = { originalPrice: displayPrice, salePercentage: 0 };
+  expect(toProductCard({ displayPrice, pricing })).toMatchObject({ price: '12.000₫', oldPrice: null, badge: null });
+  expect(toProductCard({})).toMatchObject({ price: null, oldPrice: null, badge: null });
 });

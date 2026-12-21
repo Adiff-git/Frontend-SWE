@@ -25,12 +25,6 @@ export const SCREEN_RANGES = {
 };
 const screenPredicates = { ...SCREEN_RANGES.laptop, ...SCREEN_RANGES.tablet };
 
-const toProductCard = (p) => ({
-  ...toProductCardBase(p),
-  price: p.displayPrice ? Number(p.displayPrice.amount) : null,
-  // brand and specs are not in the listing API (TODO)
-});
-
 function buildSpecFilters({ minRam, cpus = [], screens = [] }) {
   const groups = [];
   if (minRam > 0)
@@ -64,5 +58,5 @@ export async function getCategoryProducts({ categoryId, filters, sort, page, q }
     page: page - 1,
     size: PAGE_SIZE,
   });
-  return { items: data.items.map(toProductCard), total: data.totalItems };
+  return { items: data.items.map(item => toProductCardBase(item)), total: data.totalItems };
 }

@@ -4,8 +4,7 @@ import { api } from "../../../api/client";
 const formatVnd = (amount) => `${new Intl.NumberFormat("vi-VN").format(Number(amount))}₫`;
 
 export const toProductCard = (p) => ({
-  ...toProductCardBase(p),
-  price: p.displayPrice ? formatVnd(p.displayPrice.amount) : null,
+  ...toProductCardBase(p, formatVnd),
   category: p.category?.name ?? "",
 });
 
