@@ -1,4 +1,4 @@
-import { brandOptions } from "../category/brandOptions";
+import { useCatalogFilters } from "../category/useCategories";
 import { storefrontCategories } from "./categoryOptions";
 import { discoveryOptions } from "./discoveryOptions";
 import ProductCard from "../products/ProductCard.jsx";
@@ -13,8 +13,6 @@ import HeroSection from "./HeroSection";
 import ServiceCommitments from "./ServiceCommitments";
 import StorefrontFooter from "./StorefrontFooter";
 import "./StorefrontPage.css";
-
-const brands = brandOptions.map(({ value, label }) => ({ id: value, name: label }));
 
 export default function StorefrontPage() {
   const { addToCart, addedProducts, addingProductId, message: cartMessage } = useAddToCart();
@@ -37,6 +35,8 @@ export default function StorefrontPage() {
     browsing ? { categoryId, brandId, q, sort, page } : null
   );
   const { data, isPending, isError, refetch } = results;
+  const directory = useCatalogFilters();
+  const scoped = useCatalogFilters(categoryId);
   const options = storefrontCategories(categories.data ?? []);
   const prompts = discoveryOptions(options);
 
@@ -55,7 +55,7 @@ export default function StorefrontPage() {
           <button className="text-link" onClick={() => categories.refetch()}>Tải lại danh mục</button>
         ) : options.length > 0 && (
           <CategorySection categories={options} activeCategory={categoryId}
-            onSelectCategory={id => show({ ...filters, q: query, sort: undefined, categoryId: id === categoryId ? undefined : id })}
+            onSelectCategory={id => show({ ...filters, q: query, sort: undefined, brandId: undefined, categoryId: id === categoryId ? undefined : id })}
             onShowAll={() => show({ all: true })} />
         )}
         {cartMessage && <p className="storefront__cart-message" role="status">{cartMessage}</p>}
@@ -74,6 +74,7 @@ export default function StorefrontPage() {
             </div>
           </section>
         )}
+        {scoped.isError && <button className="text-link" onClick={() => scoped.refetch()}>Tải lại thương hiệu</button>}
         <FeaturedProducts
           loading={isPending}
           error={isError}
@@ -81,7 +82,7 @@ export default function StorefrontPage() {
           personalized={data?.personalized}
           browsing={browsing}
           onReset={() => show({})}
-          brands={brands}
+          brands={scoped.data?.brands ?? []}
           brandId={brandId}
           onBrandChange={id => show({ ...filters, q: query, brandId: id || undefined })}
           page={page}
@@ -96,7 +97,7 @@ export default function StorefrontPage() {
         />
         {prompts.length > 0 && <DiscoveryBanner discoveryPrompts={prompts}
           onSelectPrompt={prompt => show(prompt.filters)} />}
-        <BrandPartners brands={brands} onSelect={id => show({ brandId: id })} />
+        <BrandPartners brands={directory.data?.brands ?? []} onSelect={id => show({ brandId: id })} />
         <ServiceCommitments />
       </div>
       <StorefrontFooter />

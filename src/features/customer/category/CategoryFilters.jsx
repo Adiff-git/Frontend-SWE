@@ -1,33 +1,27 @@
-import { IconArrowDown, IconDeviceLaptop, IconFilter } from "@tabler/icons-react";
-import FilterToggleGroup from "./FilterToggleGroup.jsx";
+import { IconArrowDown, IconFilter } from "@tabler/icons-react";
 import FilterCheckGroup from "./FilterCheckGroup.jsx";
-import { brandOptions } from "./brandOptions";
 import PriceRangeFilter from "./PriceRangeFilter.jsx";
-import { SCREEN_RANGES } from "./categoryApi";
+import SpecificationFilter from "./SpecificationFilter.jsx";
 import "./CategoryFilters.css";
 
-// The API has no "filter options" endpoint, so these are fixed here
-const RAM_OPTIONS = [8, 16, 32];
+export default function CategoryFilters({ categoryQuery, categoryId, metadata, onCategoryChange, count, filters, onChange, onApply }) {
+  const categories = categoryQuery.data ?? [];
+  const { brands = [], specifications = [], priceRange } = metadata.data ?? {};
+  const atLimit = Object.keys(filters.specs).length >= 8;
 
-function getFamily(categories, categoryId) {
-  const byId = new Map(categories.map((category) => [category.id, category]));
-  let category = byId.get(categoryId);
-  while (category) {
-    const name = category.name.trim().toLowerCase();
-    if (name === "laptop" || name === "tablet") return name;
-    byId.delete(category.id);
-    category = byId.get(category.parentCategoryId);
+  function changeSpec(key, predicate) {
+    const specs = { ...filters.specs };
+    if (predicate) specs[key] = predicate;
+    else delete specs[key];
+    onChange("specs", specs);
   }
-}
 
-export default function CategoryFilters({ categories, categoryId, onCategoryChange, count, filters, onChange, onApply }) {
   const nameById = Object.fromEntries(categories.map((c) => [c.id, c.name]));
-  const family = getFamily(categories, categoryId);
   const labelOf = (c) => (c.parentCategoryId ? `${nameById[c.parentCategoryId]} › ${c.name}` : c.name);
   const sorted = [...categories].sort((a, b) => labelOf(a).localeCompare(labelOf(b), "vi"));
 
   return (
-    <aside className="category-filter-panel" data-node-id="299:463" aria-label="Bộ lọc thông số">
+    <form onSubmit={event => { event.preventDefault(); onApply(); }} className="category-filter-panel" data-node-id="299:463" aria-label="Bộ lọc thông số">
       <div className="category-filter-panel__heading">
         <span className="category-filter-panel__heading-icon"><IconFilter size={18} /></span>
         <h2>Bộ lọc thông số</h2>
@@ -40,21 +34,24 @@ export default function CategoryFilters({ categories, categoryId, onCategoryChan
           {sorted.map((c) => <option key={c.id} value={c.id}>{labelOf(c)}</option>)}
         </select>
       </label>
-      <PriceRangeFilter filters={filters} onChange={onChange} />
-      <FilterCheckGroup
+      {categoryQuery.isError && <button type="button" onClick={() => categoryQuery.refetch()}>Tải lại danh mục</button>}
+      {metadata.isPending && <p role="status">Đang tải bộ lọc…</p>}
+      {metadata.isError && <button type="button" onClick={() => metadata.refetch()}>Tải lại bộ lọc</button>}
+      {!metadata.isPending && <PriceRangeFilter filters={filters} priceRange={priceRange} onChange={onChange} />}
+      {brands.length > 0 && <FilterCheckGroup
         title="Thương hiệu"
         filterKey="brands"
-        items={brandOptions}
+        items={brands.map(({ id, name }) => ({ value: id, label: name }))}
         selected={filters.brands}
+        limit={20}
         onChange={onChange}
-      />
-      {family === "laptop" && (
-          <FilterToggleGroup title="RAM tối thiểu" filterKey="minRam" items={RAM_OPTIONS.map((value) => `${value}GB`)} selected={[`${filters.minRam}GB`]} onChange={(key, value) => onChange(key, Number.parseInt(value, 10))} layout="ram" values={RAM_OPTIONS} selectedValue={filters.minRam} />
-      )}
-      {family && (
-        <FilterToggleGroup title="Màn hình" filterKey="screens" items={Object.keys(SCREEN_RANGES[family])} selected={filters.screens} onChange={onChange} layout="screens" icon={<IconDeviceLaptop size={18} />} />
-      )}
-      <button className="category-filter-panel__apply" onClick={onApply}><IconArrowDown size={16} />Áp dụng bộ lọc</button>
-    </aside>
+      />}
+      {atLimit && <small>Chọn tối đa 8 thông số.</small>}
+      {specifications.map(spec => (
+        <SpecificationFilter key={spec.key} spec={spec} predicate={filters.specs[spec.key]}
+          disabled={atLimit && !filters.specs[spec.key]} onChange={value => changeSpec(spec.key, value)} />
+      ))}
+      <button className="category-filter-panel__apply" type="submit"><IconArrowDown size={16} />Áp dụng bộ lọc</button>
+    </form>
   );
 }

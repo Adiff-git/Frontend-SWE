@@ -11,7 +11,7 @@ export default function CategorySection({ categories, activeCategory, onSelectCa
       </div>
       <div className="categories__grid">
         {categories.map((category) => {
-          const CategoryIcon = categoryIcons[category.id] ?? IconCategory;
+          const CategoryIcon = categoryIcons.get(category.name.trim().toLowerCase()) ?? IconCategory;
           return (
             <button
               className={`category-tile${activeCategory === category.id ? " category-tile--active" : ""}`}
