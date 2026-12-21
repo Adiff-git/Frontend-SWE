@@ -127,7 +127,8 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
                 </div>
               ) : (
                 <>
-                  <CategoryProductGrid products={products} />
+                  <CategoryProductGrid products={products}
+                    sourceContext={q ? "SEARCH_RESULTS" : categoryId ? "CATEGORY_LIST" : "PRODUCT_LIST"} />
                   <CategoryPagination page={page} onPageChange={setPage} total={total} shown={products.length} />
                 </>
               )}

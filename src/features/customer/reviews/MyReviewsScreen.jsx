@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ReviewActions } from './ReviewDialog';
 import useMyReviews from './useMyReviews';
+import ProductLink from '../products/ProductLink';
 
 const pageSize = 10;
 
@@ -20,7 +21,7 @@ export default function MyReviewsScreen() {
       !data.length ? <p>Bạn chưa có đánh giá nào. <Link to="/profile/orders">Xem đơn hàng</Link></p> :
       data.slice(page * pageSize, (page + 1) * pageSize).map(review =>
         <article key={review.id}>
-          <h2>{review.productId ? <Link to={'/products/' + review.productId}>{review.purchasedProductName || 'Xem sản phẩm'}</Link>
+          <h2>{review.productId ? <ProductLink productId={review.productId}>{review.purchasedProductName || 'Xem sản phẩm'}</ProductLink>
             : review.purchasedProductName || 'Sản phẩm đã mua'}</h2>
           <small>{Object.values(review.purchasedOptions ?? {}).join(' · ')}</small>
           <div className="review-meta">

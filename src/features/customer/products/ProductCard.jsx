@@ -1,9 +1,8 @@
-import { Link } from "react-router-dom";
+import ProductLink from "./ProductLink";
 import "./ProductCard.css";
 
-export default function ProductCard({ added, adding = false, onAddToCart, product, readOnly = false }) {
+export default function ProductCard({ added, adding = false, onAddToCart, product, readOnly = false, sourceContext = "PRODUCT_LIST" }) {
   const productId = product?.id;
-  const detailPath = productId ? `/products/${productId}` : null;
   const canAdd = Boolean(product?.variantId) && product?.inStock !== false;
 
   function handleAddToCart(event) {
@@ -44,7 +43,11 @@ export default function ProductCard({ added, adding = false, onAddToCart, produc
 
   return (
     <article className="product-card">
-      {detailPath ? <Link className="product-card__link" to={detailPath}>{content}</Link> : <div className="product-card__link">{content}</div>}
+      {productId ? (
+        <ProductLink className="product-card__link" productId={productId} sourceContext={sourceContext}>
+          {content}
+        </ProductLink>
+      ) : <div className="product-card__link">{content}</div>}
       {!readOnly && <button
         className="product-card__buy"
         type="button"
