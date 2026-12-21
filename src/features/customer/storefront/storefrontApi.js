@@ -4,8 +4,7 @@ import { api } from "../../../api/client";
 const formatVnd = (amount) => `${new Intl.NumberFormat("vi-VN").format(Number(amount))}₫`;
 
 export const toProductCard = (p) => ({
-  ...toProductCardBase(p),
-  price: p.displayPrice ? formatVnd(p.displayPrice.amount) : null,
+  ...toProductCardBase(p, formatVnd),
   category: p.category?.name ?? "",
 });
 
@@ -29,10 +28,6 @@ export async function getRecommendations(personalized, signal) {
     }
   }
   return { products: await loadRecommendations(false, signal), personalized: false };
-}
-
-export function getCategories(signal) {
-  return api.get("/api/categories", {}, { auth: false, signal });
 }
 
 export async function searchProducts(filters, signal) {

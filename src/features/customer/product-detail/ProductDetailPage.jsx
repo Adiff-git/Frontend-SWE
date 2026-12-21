@@ -3,10 +3,12 @@ import "../storefront/StorefrontPage.css";
 import "./ProductDetailPage.css";
 import useProductDetail from "./useProductDetail.js";
 import ProductHero from "./ProductHero.jsx";
+import ProductDescription from "./ProductDescription.jsx";
 import ProductReviews from "./ProductReviews.jsx";
 import SimilarProducts from "./SimilarProducts.jsx";
 import ShareProduct from "./ShareProduct.jsx";
 import useTrackProductView from "../recently-viewed/useTrackProductView";
+import Breadcrumb from "../../../components/Breadcrumb.jsx";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -46,13 +48,15 @@ export default function ProductDetailPage() {
   return (
     <div className="storefront product-detail" data-node-id="299:1383">
       <div className="product-detail__container">
-        <div className="product-detail__breadcrumb" data-node-id="299:1408">
-          <div aria-label="Đường dẫn">
-              Trang chủ <span>›</span> {data.categoryName ?? "Sản phẩm"}
-              {data.brandName && <> <span>›</span> {data.brandName}</>}
-              <span>›</span> <strong>{data.product.name}</strong>
-          </div>
-        </div>
+        <Breadcrumb
+          className="product-detail__breadcrumb"
+          data-node-id="299:1408"
+          items={[
+            { label: data.categoryName ?? "Sản phẩm" },
+            ...(data.brandName ? [{ label: data.brandName }] : []),
+            { label: data.product.name },
+          ]}
+        />
         <ProductHero key={id} product={data.product} brandName={data.brandName}>
           <div className="product-detail__tools">
             <ShareProduct key={id} productId={id} />
@@ -61,6 +65,7 @@ export default function ProductDetailPage() {
             </Link>
           </div>
         </ProductHero>
+        <ProductDescription key={id} description={data.description} />
         <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>

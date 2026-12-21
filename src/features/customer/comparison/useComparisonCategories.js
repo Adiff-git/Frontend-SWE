@@ -1,14 +1,9 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { listCategories } from './comparisonApi.js';
+import useCategories from '../category/useCategories';
 
 /** Leaf categories only: products are assigned to these, and compare needs one shared category. */
 export default function useComparisonCategories() {
-  const query = useQuery({
-    queryKey: ['comparison', 'categories'],
-    queryFn: ({ signal }) => listCategories({ signal }),
-    staleTime: 10 * 60_000,
-  });
+  const query = useCategories();
 
   const categories = useMemo(() => {
     const all = query.data ?? [];

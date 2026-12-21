@@ -2,9 +2,9 @@ import useAddToCart from "../cart/useAddToCart.js";
 import ProductCard from "../products/ProductCard.jsx";
 import "./CategoryProductGrid.css";
 
-const formatVnd = (value) => `${new Intl.NumberFormat("vi-VN").format(value)}₫`;
+const formatVnd = (value) => value == null ? null : `${new Intl.NumberFormat("vi-VN").format(value)}₫`;
 
-export default function CategoryProductGrid({ products }) {
+export default function CategoryProductGrid({ products, sourceContext }) {
   const { addToCart, addedProducts, addingProductId, message } = useAddToCart();
 
   return (
@@ -13,6 +13,7 @@ export default function CategoryProductGrid({ products }) {
       {products.map((product) => (
         <ProductCard
           key={product.id}
+          sourceContext={sourceContext}
           product={{ ...product, price: formatVnd(product.price), oldPrice: product.oldPrice ? formatVnd(product.oldPrice) : null, colors: [], colorName: "" }}
           added={addedProducts.includes(product.id)}
           adding={addingProductId === product.id}

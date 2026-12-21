@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState } from 'rea
 import { QueryClientContext } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import Button from '../../components/Button'
+import ProductLink from '../customer/products/ProductLink'
 import useAuth from '../../hooks/useAuth'
 import {
   executePendingAction,
@@ -570,9 +571,9 @@ function ChatWidget() {
                       const stockLabel = getAvailabilityLabel(product.availability)
                       return (
                         <li key={product.id} className="chat-widget__product-item">
-                          <Link
+                          <ProductLink
                             className="chat-widget__product-card"
-                            to={`/products/${product.id}`}
+                            productId={product.id}
                             onClick={() => {
                               if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
                             }}
@@ -597,7 +598,7 @@ function ChatWidget() {
                                 )}
                               </span>
                             </div>
-                          </Link>
+                          </ProductLink>
                         </li>
                       )
                     })}

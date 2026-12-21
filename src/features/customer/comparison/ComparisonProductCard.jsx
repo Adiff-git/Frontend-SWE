@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import ProductLink from "../products/ProductLink";
 
 import "./ComparisonProductCard.css";
 import ComparisonSpec from "./ComparisonSpec.jsx";
@@ -41,13 +41,13 @@ export default function ComparisonProductCard({ product, onRemove }) {
           </span>
         </div>
       </div>
-      <Link
+      <ProductLink
         className="comparison-product-card__action"
-        to={`/products/${product.id}`}
+        productId={product.id}
         data-node-id={product.actionNodeId}
       >
         Xem chi tiết
-      </Link>
+      </ProductLink>
     </article>
   );
 }

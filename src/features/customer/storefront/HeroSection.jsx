@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { matchPath, parsePath } from "react-router-dom";
+import ProductLink from "../products/ProductLink";
 import { IconArrowRight, IconSparkles } from "@tabler/icons-react";
 import "./HeroSection.css";
 
@@ -10,6 +11,7 @@ export default function HeroSection({ slides = [] }) {
   if (!slide) return null;
   const path = slide.linkPath;
   const canNavigate = typeof path === "string" && /^\/(?!\/)[^\\\s]*$/.test(path);
+  const productId = canNavigate ? matchPath("/products/:id", parsePath(path).pathname)?.params.id : undefined;
   const details = <>Xem chi tiết <IconArrowRight size={18} /></>;
 
   return (
@@ -22,7 +24,9 @@ export default function HeroSection({ slides = [] }) {
         {slide.subtitle && <p className="hero__subtitle">{slide.subtitle}</p>}
         <div className="hero__actions">
           {canNavigate ? (
-            <Link className="storefront-button storefront-button--primary" to={path}>{details}</Link>
+            <ProductLink className="storefront-button storefront-button--primary" to={path} productId={productId}>
+              {details}
+            </ProductLink>
           ) : (
             <button type="button" className="storefront-button storefront-button--primary" disabled>
               {details}

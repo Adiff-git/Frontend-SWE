@@ -10,6 +10,7 @@ import userIcon from '../assets/auth/user.svg';
 import './Header.css';
 import HistoryMenu from '../features/customer/recently-viewed/HistoryMenu';
 import CategoryMenu from '../features/customer/category/CategoryMenu';
+import { trackBehavior } from '../features/customer/behavior/trackBehavior';
 
 export default function Header({ cartCount = 0 }) {
   const navigate = useNavigate();
@@ -59,6 +60,7 @@ export default function Header({ cartCount = 0 }) {
   function submitSearch(event) {
     event.preventDefault();
     const query = new FormData(event.currentTarget).get('q')?.toString().trim();
+    if (query) void trackBehavior({ status, user }, { eventType: 'SEARCH', searchQuery: query });
     navigate(query ? `/products?q=${encodeURIComponent(query)}` : '/products');
   }
 
