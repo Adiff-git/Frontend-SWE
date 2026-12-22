@@ -47,6 +47,24 @@ export function normalizePendingAction(item) {
 const QUICK_REPLY_SUFFIX_RE =
   /(?:^|(?<=[.?!…])\s+)(?:[-*]\s*)?(?:\*\*)?(?:gợi ý chọn nhanh|lựa chọn nhanh)(?:\*\*)?\s*:\s*(.+)$|(?:^|\s+)\[\[?\s*QUICK_REPLIES\s*:\s*(.+?)\s*\]?\]$/i;
 
+const INTERNAL_GROUNDING_NOTICES = [
+  'Đã tra cứu Backend: chỉ các trường và kết quả tra cứu được trả về là bằng chứng catalog. Nhận xét tư vấn không phải xác nhận tồn kho, bảo hành hoặc giá trong tương lai.',
+  'Một số dữ liệu đã được tra cứu từ Backend, nhưng chưa xác minh đầy đủ các tra cứu. Chỉ sử dụng các trường trong kết quả Backend thành công; không suy đoán dữ liệu thiếu.',
+  'Chưa thể truy cập catalog để kiểm tra. Đây là tư vấn chung chưa được xác minh, không phải thông tin đã xác nhận về sản phẩm, giá hoặc tồn kho.',
+];
+
+export function stripInternalGroundingNotice(rawAnswer) {
+  if (typeof rawAnswer !== 'string') return '';
+  let text = rawAnswer.trimStart();
+  for (const notice of INTERNAL_GROUNDING_NOTICES) {
+    if (text.startsWith(notice)) {
+      const rest = text.slice(notice.length).trimStart();
+      if (rest) return rest;
+    }
+  }
+  return rawAnswer;
+}
+
 function parseQuickReplyItems(items) {
   const options = [];
   const seen = new Set();
@@ -107,7 +125,8 @@ export function normalizeAssistantResponse(data) {
   const pendingActions = Array.isArray(rawActions)
     ? rawActions.map(normalizePendingAction).filter(Boolean).slice(0, MAX_PENDING_ACTIONS)
     : [];
-  const extracted = extractQuickRepliesFromAnswer(data.answer);
+  const cleanedAnswer = stripInternalGroundingNotice(data.answer);
+  const extracted = extractQuickRepliesFromAnswer(cleanedAnswer);
   const rawQuickReplies = data.quickReplies ?? data.quick_replies;
   const explicitQuickReplies = Array.isArray(rawQuickReplies)
     ? parseQuickReplyItems(rawQuickReplies)
