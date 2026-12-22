@@ -84,7 +84,7 @@ export function validateCurrentPassword(currentPassword = '') {
   return null;
 }
 
-export function passwordResetErrorMessage(error) {
+export function passwordResetErrorMessage(error, initialPassword = false) {
   if (error?.code === 'RESET_TOKEN_INVALID' || error?.status === 422) {
     return 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.';
   }
@@ -97,6 +97,7 @@ export function passwordResetErrorMessage(error) {
   if (error?.status === 400) {
     return 'Thông tin chưa hợp lệ. Vui lòng kiểm tra lại và thử lại.';
   }
+  if (initialPassword) return 'Hiện chưa thể tạo mật khẩu. Vui lòng thử lại sau.';
   return 'Hiện chưa thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại sau.';
 }
 
@@ -108,7 +109,7 @@ export function accountSecurityErrorMessage(error) {
   if (error.code === 'PASSWORD_REQUIRED') {
     return 'Bạn cần tạo mật khẩu đăng nhập trước khi vô hiệu hóa tài khoản.';
   }
-  if (error.code === 'EMAIL_VERIFICATION_REQUIRED') {
+  if (error.code === 'EMAIL_VERIFICATION_REQUIRED' || error.code === 'VERIFIED_EMAIL_REQUIRED') {
     return 'Vui lòng xác thực email trước khi thực hiện thao tác này.';
   }
   if (error.code === 'EMAIL_UNAVAILABLE') {

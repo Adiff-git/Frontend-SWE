@@ -56,7 +56,7 @@ As an authenticated customer in `/profile/account`, I want sensitive identity mu
 
 1. **Given** a signed-in user in `AccountSecurity` initiating `EMAIL_CHANGE`, **When** the user alters the target email address before confirming the OTP, **Then** the pending `challengeId` is invalidated/discarded so an OTP for the old recipient cannot be confirmed against the new recipient.
 2. **Given** a user submits an invalid OTP during Google-assisted verification/email confirmation, **When** the confirm call fails, **Then** an already-obtained `googleProof` / `recentAuthProof` is preserved for retry within its validity window instead of forcing a full OAuth restart.
-3. **Given** a Google-only account (`hasPassword === false`), **When** `AccountSecurity` renders, **Then** it offers initial password creation (`POST /api/me/password` with `recentAuthProof`) and disables/guards password-only account deactivation.
+3. **Given** a passwordless account (`hasLocalPassword === false`), **When** `AccountSecurity` renders, **Then** it offers initial password creation through a verified email link and disables/guards password-only account deactivation.
 4. **Given** a user with a local password clicks **"Deactivate Account"**, **When** they confirm inside the deactivation modal dialog (`POST /api/auth/account/deactivate`), **Then** secondary cancel buttons render with `emphasis="outline"`, deactivation executes with current-password confirmation, local tokens clear across tabs, and the user is logged out.
 
 ---
@@ -93,7 +93,7 @@ As a `ROLE_ADMIN` user (including a pure `ROLE_ADMIN` account lacking `ROLE_USER
 - **FR-001**: System MUST provide `/forgot-password` (`ForgotPasswordScreen.jsx`) and `/reset-password` (`ResetPasswordScreen.jsx`) mapped to `POST /api/auth/password-reset/request` (`202`) and `POST /api/auth/password-reset` (`204`).
 - **FR-002**: `ResetPasswordScreen` MUST scrub `token` from the browser URL query string immediately on read while preserving it in React state, and log out any active local session after a successful reset.
 - **FR-003**: `GoogleCallbackPage` + `googleFlow.js` MUST deduplicate PKCE code exchange calls under React `<StrictMode>` and map `GOOGLE_CONNECTION_CONFLICT` and `GOOGLE_EMAIL_REQUIRED` explicitly.
-- **FR-004**: `AccountSecurity.jsx` + `src/api/identity.js` MUST enforce reauthentication proofs (`POST /api/me/reauthentications` or `/api/me/google-reauthentication-attempts`) for `EMAIL_CHANGE`, `CONNECT_GOOGLE`, and `INITIAL_PASSWORD` (`POST /api/me/password`).
+- **FR-004**: `AccountSecurity.jsx` + `src/api/identity.js` MUST enforce reauthentication proofs (`POST /api/me/reauthentications` or `/api/me/google-reauthentication-attempts`) for `EMAIL_CHANGE` and `CONNECT_GOOGLE`. First password setup uses `POST /api/me/password/setup-link` and public `POST /api/auth/initial-password`.
 - **FR-005**: `AccountSecurity.jsx` MUST provide a confirmation dialog for account deactivation (`POST /api/auth/account/deactivate` with `currentPassword`), disabled for accounts without a local password.
 - **FR-006**: `AuthProvider`, `useAuthForm`, `ProtectedRoute`, `GuestRoute`, and `navigation.js` MUST support dual-probe admin routing (`GET /api/me` + `GET /api/admin/catalog/products?page=0&size=1`), `SESSION_RECOVERY_REQUIRED` handling, and safe redirect sanitization (`allowAdmin` gated).
 - **FR-007**: `LogoutConfirmationProvider` MUST wrap shared customer and admin logouts with an accessible confirmation dialog without conflicting props (`variant` omitted in favor of `emphasis="outline"`).
@@ -101,7 +101,7 @@ As a `ROLE_ADMIN` user (including a pure `ROLE_ADMIN` account lacking `ROLE_USER
 ### Key Entities & State Modules
 
 - **Session Generation & Recovery (`src/api/client.js`, `src/api/tokenStore.js`)**: `generation` monotonic counter, `uncertainGeneration` lock raising `SESSION_RECOVERY_REQUIRED`, `SESSION_CHANGED` guard.
-- **Email Challenge & Reauth Proof (`src/api/identity.js`)**: `purpose` (`REGISTRATION`, `EMAIL_CHANGE`), `operation` (`EMAIL_CHANGE`, `CONNECT_GOOGLE`, `INITIAL_PASSWORD`), `recentAuthProof`.
+- **Email Challenge & Reauth Proof (`src/api/identity.js`)**: `purpose` (`REGISTRATION`, `EMAIL_CHANGE`), `operation` (`EMAIL_CHANGE`, `CONNECT_GOOGLE`), `recentAuthProof`.
 - **Navigation Return Guard (`src/features/customer/auth/navigation.js`)**: `getSafeReturnDestination(locationOrPath, search, { allowAdmin })`.
 
 ---

@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { StrictMode } from 'react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { renderWithProviders } from '../mocks/renderWithProviders.jsx';
 import { makeAuthValue } from '../mocks/authFixtures.js';
 import ForgotPasswordScreen from '../../src/features/customer/auth/ForgotPasswordScreen.jsx';
@@ -12,7 +12,7 @@ import LogoutConfirmDialog from '../../src/features/customer/account/LogoutConfi
 import ProtectedRoute from '../../src/components/ProtectedRoute.jsx';
 import { tokens } from '../../src/api/tokenStore';
 import GoogleCallbackPage from '../../src/pages/Auth/GoogleCallbackPage';
-import { createEmailChallenge, exchangeGoogleCode, getEmailChallenge } from '../../src/api/identity';
+import { requestInitialPasswordLink, createEmailChallenge, exchangeGoogleCode, getEmailChallenge } from '../../src/api/identity';
 import * as googleFlow from '../../src/features/customer/auth/googleFlow';
 import GuestRoute from '../../src/components/GuestRoute.jsx';
 import AddressCard from '../../src/features/customer/account/AddressCard.jsx';
@@ -24,6 +24,7 @@ vi.mock('../../src/api/auth', async (importOriginal) => {
     ...actual,
     requestPasswordReset: vi.fn(),
     resetPassword: vi.fn(),
+    setInitialPassword: vi.fn(),
     deactivateAccount: vi.fn(),
     changePassword: vi.fn(),
   };
@@ -33,6 +34,7 @@ vi.mock('../../src/api/identity', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
+    requestInitialPasswordLink: vi.fn(),
     createEmailChallenge: vi.fn(),
     getEmailChallenge: vi.fn(),
     exchangeGoogleCode: vi.fn(),
@@ -40,7 +42,7 @@ vi.mock('../../src/api/identity', async (importOriginal) => {
   };
 });
 
-import { requestPasswordReset, resetPassword, deactivateAccount } from '../../src/api/auth';
+import { setInitialPassword, requestPasswordReset, resetPassword, deactivateAccount } from '../../src/api/auth';
 
 describe('Auth password reset and account deactivation screens', () => {
   beforeEach(() => {
@@ -63,6 +65,78 @@ describe('Auth password reset and account deactivation screens', () => {
     expect(await screen.findByRole('heading', { name: /Kiểm tra hộp thư của bạn/i })).toBeInTheDocument();
     expect(requestPasswordReset).toHaveBeenCalledWith('khach@example.com');
     expect(screen.getByText(/khach@example\.com/i)).toBeInTheDocument();
+  });
+
+
+  it('requests a link for the verified profile and handles stale verification', async () => {
+    const user = userEvent.setup();
+    const refreshProfile = vi.fn().mockResolvedValue(null);
+    requestInitialPasswordLink.mockRejectedValueOnce({ status: 409, code: 'VERIFIED_EMAIL_REQUIRED' }).mockResolvedValueOnce(null);
+    renderWithProviders(<AccountSecurity />, {
+      authValue: makeAuthValue({ refreshProfile, user: { id: 1, email: 'me@example.com', emailVerified: true, hasLocalPassword: false } }),
+    });
+    await user.click(screen.getByRole('button', { name: 'Tạo mật khẩu' }));
+    expect(screen.queryByLabelText(/^Mật khẩu mới/i)).not.toBeInTheDocument();
+    const send = screen.getByRole('button', { name: 'Gửi liên kết tạo mật khẩu' });
+    await user.click(send);
+    expect(await screen.findByText(/Vui lòng xác thực email trước/)).toBeInTheDocument();
+    expect(refreshProfile).toHaveBeenCalled();
+    await user.click(send);
+    expect(await screen.findByText(/kiểm tra hộp thư me@example.com.*5 phút/i)).toBeInTheDocument();
+    expect(requestInitialPasswordLink).toHaveBeenCalledWith();
+  });
+
+  it('requires verified email for the first password', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AccountSecurity />, {
+      authValue: makeAuthValue({ user: { id: 1, email: 'me@example.com', emailVerified: false, hasLocalPassword: false } }),
+    });
+    await user.click(screen.getByRole('button', { name: 'Tạo mật khẩu' }));
+    expect(screen.getByRole('button', { name: 'Gửi liên kết tạo mật khẩu' })).toBeDisabled();
+  });
+
+  it('discards a previous setup token when a malformed link replaces it', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<><Link to="/set-initial-password#token=short">Another link</Link><ResetPasswordScreen initialPassword /></>, {
+      initialEntries: ['/set-initial-password#token=' + 'a'.repeat(300)],
+    });
+    await user.type(screen.getByLabelText(/^Mật khẩu mới/i), 'newSecret123');
+    await user.click(screen.getByText('Another link'));
+    expect(await screen.findByText('Liên kết không còn hiệu lực')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Mật khẩu mới/i)).not.toBeInTheDocument();
+    expect(setInitialPassword).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'expired'])('scrubs the setup fragment and waits for submission (%s)', async (result) => {
+    const user = userEvent.setup();
+    const logout = vi.fn().mockResolvedValue(undefined);
+    const token = 'a'.repeat(310);
+    if (result === 'success') setInitialPassword.mockResolvedValueOnce(null);
+    else setInitialPassword.mockRejectedValueOnce({ status: 422, code: 'INITIAL_PASSWORD_LINK_INVALID' });
+    function LocationSpy() {
+      return <output data-testid="fragment">{useLocation().hash}</output>;
+    }
+    renderWithProviders(
+      <Routes>
+        <Route path="/set-initial-password" element={<><LocationSpy /><ResetPasswordScreen initialPassword /></>} />
+        <Route path="/login" element={<p>Login target</p>} />
+      </Routes>,
+      { initialEntries: ['/set-initial-password#token=' + token], authValue: makeAuthValue({ logout }) },
+    );
+    await waitFor(() => expect(screen.getByTestId('fragment')).toBeEmptyDOMElement());
+    expect(setInitialPassword).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/^Mật khẩu mới/i), 'newSecret123');
+    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu mới/i), 'newSecret123');
+    await user.click(screen.getByRole('button', { name: 'Tạo mật khẩu' }));
+    expect(setInitialPassword).toHaveBeenCalledWith(token, 'newSecret123');
+    expect(resetPassword).not.toHaveBeenCalled();
+    if (result === 'success') {
+      expect(await screen.findByText('Login target')).toBeInTheDocument();
+      expect(logout).toHaveBeenCalled();
+    } else {
+      expect(await screen.findByRole('link', { name: 'Yêu cầu liên kết mới' })).toHaveAttribute('href', '/profile/info');
+      expect(logout).not.toHaveBeenCalled();
+    }
   });
 
   it('ResetPasswordScreen shows recovery state when token is missing', () => {
@@ -246,17 +320,17 @@ it('keeps a replacement session and acknowledges a delayed reset', async () => {
 it('offers Google reauthentication when the proof expires in an open panel', async () => {
   vi.useFakeTimers();
   const proof = vi.spyOn(googleFlow, 'takeGoogleProof').mockReturnValue({
-    operation: 'INITIAL_PASSWORD',
+    operation: 'CONNECT_GOOGLE',
     recentAuthProof: 'test-proof',
     sessionMarker: tokens.getSessionMarker(),
     expiresAt: new Date(Date.now() + 300000).toISOString(),
   });
   try {
     renderWithProviders(<AccountSecurity />);
-    expect(screen.getByLabelText(/^Mật khẩu mới/i)).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByRole('button', { name: 'Hoàn tất liên kết Google' })).toBeInTheDocument();
     await act(async () => vi.advanceTimersByTimeAsync(300000));
-    expect(screen.queryByLabelText(/^Mật khẩu mới/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xác thực Google để tạo mật khẩu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác thực Google để liên kết' })).toBeInTheDocument();
   } finally {
     proof.mockRestore();
     vi.useRealTimers();

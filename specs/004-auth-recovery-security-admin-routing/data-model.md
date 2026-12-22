@@ -35,7 +35,7 @@ stateDiagram-v2
 | Entity / DTO | Fields | Constraints / Lifecycle |
 |---|---|---|
 | `EmailVerificationChallenge` | `id`, `purpose` (`REGISTRATION` \| `EMAIL_CHANGE`), `destination`, `status`, `expiresAt` | Created via `POST /api/me/email-verification-challenges`; editing `destination` in UI immediately invalidates client `challengeId`. |
-| `ReauthenticationProof` | `operation` (`EMAIL_CHANGE` \| `CONNECT_GOOGLE` \| `INITIAL_PASSWORD`), `recentAuthProof` | Returned by `POST /api/me/reauthentications` (with password) or Google OIDC exchange (`mode !== 'LOGIN'`); consumed with `{ autoRefresh: false }`. |
+| `ReauthenticationProof` | `operation` (`EMAIL_CHANGE` \| `CONNECT_GOOGLE`), `recentAuthProof` | Returned by `POST /api/me/reauthentications` (with password) or Google OIDC exchange (`mode !== 'LOGIN'`); consumed with `{ autoRefresh: false }`. |
 | `GoogleConnectionStatus` | `connected`, `email`, `providerSubject` | Fetched from `GET /api/me/google-connection`; drives whether "Link Google" or connected status appears in `AccountSecurity`. |
 | `PasswordResetState` | `token` (React state only), `newPassword`, `confirmPassword`, `submitted` | `?token=` stripped from URL upon entering `/reset-password`; cleared and logged out upon `204` success. |
 

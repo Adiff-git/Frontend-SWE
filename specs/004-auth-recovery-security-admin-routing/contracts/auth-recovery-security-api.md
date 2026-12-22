@@ -42,7 +42,8 @@ All single-use security mutations below pass `{ autoRefresh: false }` unless oth
 | `GET /api/me/email-verification-challenges/{id}` | Poll challenge state | Path param `id` (`encodeURIComponent`) | `200` |
 | `POST /api/me/email-verification-challenges/{id}/confirm` | Confirm 6-digit OTP | `{ code, recentAuthProof? }` (`autoRefresh: false`) | `200` |
 | `POST /api/me/reauthentications` | Mint reauth proof with local password | `{ operation, password }` (`autoRefresh: false`) | `200` |
-| `POST /api/me/password` | Create initial password for Google-only account | `{ newPassword, recentAuthProof }` (`autoRefresh: false`) | `204` |
+| `POST /api/me/password/setup-link` | Request a five-minute link for the verified email | Authenticated, no body, normal refresh | `202` |
+| `POST /api/auth/initial-password` | Create the first password while the initiating session remains active | `{ token, newPassword }` (`auth: false`), token from `/set-initial-password#token=...` | `204` revokes all sessions, `422 INITIAL_PASSWORD_LINK_INVALID` for invalid links |
 | `GET /api/me/google-connection` | Inspect linked Google status | Authenticated GET | `200` |
 | `POST /api/auth/google-login-attempts` | Initiate Google OIDC PKCE login | `{ redirectUri, codeChallenge, ... }` (`auth: false, credentials: 'include'`) | `200` |
 | `POST /api/me/google-connection-attempts` | Initiate Google account link | PKCE body (`auth: true, credentials: 'include'`) | `200` |

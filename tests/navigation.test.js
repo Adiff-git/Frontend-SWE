@@ -30,6 +30,7 @@ test('getSafeReturnDestination prevents auth redirect loops and unavailable admi
   assert.equal(getSafeReturnDestination('/login/forget'), '/');
   assert.equal(getSafeReturnDestination('/login/reset'), '/');
   assert.equal(getSafeReturnDestination('/forgot-password'), '/');
+  assert.equal(getSafeReturnDestination('/set-initial-password#token=secret'), '/');
   assert.equal(getSafeReturnDestination('/reset-password?token=secret'), '/');
   assert.equal(getSafeReturnDestination('/register'), '/');
   assert.equal(getSafeReturnDestination('/register/verify'), '/');

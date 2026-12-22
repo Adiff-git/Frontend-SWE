@@ -8,6 +8,7 @@ const AUTH_ROUTES = new Set([
   '/register/verify',
   '/forgot-password',
   '/reset-password',
+  '/set-initial-password',
   '/login/forget',
   '/login/reset',
   '/auth/google/callback',

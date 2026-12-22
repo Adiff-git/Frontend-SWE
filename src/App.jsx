@@ -63,6 +63,7 @@ function App({ googleCallback }) {
           {/* Password reset request & link work regardless of stale/active browser session */}
           <Route path="/forgot-password" element={<ForgotPassPage />} />
           <Route path="/login/forget" element={<ForgotPassPage />} />
+          <Route path="/set-initial-password" element={<ResetPassPage key="initial" initialPassword />} />
           <Route path="/reset-password" element={<ResetPassPage />} />
           <Route path="/login/reset" element={<ResetPassPage />} />
         </Route>
