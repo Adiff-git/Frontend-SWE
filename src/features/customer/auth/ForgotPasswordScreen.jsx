@@ -106,7 +106,7 @@ export default function ForgotPasswordScreen() {
               <span>Yêu cầu đặt lại mật khẩu đã được ghi nhận.</span>
             </div>
             <p className="auth-form__description">
-              Nếu <strong>{submittedEmail}</strong> tương ứng với một tài khoản đang hoạt động, chúng tôi đã gửi
+              Nếu <strong>{submittedEmail}</strong> là email đã xác thực của tài khoản đang hoạt động và đã có mật khẩu, chúng tôi sẽ gửi
               liên kết đặt lại mật khẩu có thời hạn. Vui lòng kiểm tra cả hộp thư
               đến và thư rác.
             </p>

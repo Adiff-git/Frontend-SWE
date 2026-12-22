@@ -6,7 +6,7 @@ export const confirmEmailChallenge = (id, code, recentAuthProof) => api.post(`/a
   code, ...(recentAuthProof && { recentAuthProof }),
 }, singleUse);
 export const reauthenticate = (operation, password) => api.post('/api/me/reauthentications', { operation, password }, singleUse);
-export const createInitialPassword = (newPassword, recentAuthProof) => api.post('/api/me/password', { newPassword, recentAuthProof }, { ...singleUse, expectedStatus: 204 });
+export const requestInitialPasswordLink = () => api.post('/api/me/password/setup-link', undefined, { expectedStatus: 202 });
 export const getGoogleConnection = (options) => api.get('/api/me/google-connection', undefined, options);
 export const startGoogleAttempt = (mode, body) => {
   const path = mode === 'LOGIN' ? '/api/auth/google-login-attempts' : mode === 'LINK' ? '/api/me/google-connection-attempts' : '/api/me/google-reauthentication-attempts';

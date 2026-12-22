@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createMockApiMiddleware, MOCK_RESET_TOKEN, resetMockDb } from '../dev/mockApiPlugin.js';
-import { register, confirmRegistration, login, getCurrentUser, requestPasswordReset, resetPassword, deactivateAccount } from '../src/api/auth.js';
+import { setInitialPassword, register, confirmRegistration, login, getCurrentUser, requestPasswordReset, resetPassword, deactivateAccount } from '../src/api/auth.js';
 import { api, refreshSession, setSessionExpiredHandler, subscribeSessionRecovery, getRecoveryGeneration } from '../src/api/client.js';
 import { tokens } from '../src/api/tokenStore.js';
-import { createEmailChallenge, confirmEmailChallenge, reauthenticate, exchangeGoogleCode, startGoogleAttempt } from '../src/api/identity.js';
+import { requestInitialPasswordLink, createEmailChallenge, confirmEmailChallenge, reauthenticate, exchangeGoogleCode, startGoogleAttempt } from '../src/api/identity.js';
 import { uploadImageBytes } from '../src/api/media.js';
 import { createPkce } from '../src/features/customer/auth/googleFlow.js';
 
@@ -19,6 +19,29 @@ function resetSession() {
   tokens.clear();
   setSessionExpiredHandler(null);
 }
+
+test('initial password authenticates only the bodyless setup request', async (t) => {
+  resetSession();
+  tokens.setAccess('test-access');
+  t.after(() => tokens.clear());
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ path: new URL(url).pathname, ...options });
+    return new Response(null, { status: calls.length === 1 ? 202 : 204 });
+  });
+  await requestInitialPasswordLink();
+  const token = 'a'.repeat(300);
+  await setInitialPassword(token, 'some password');
+  const [request, submit] = calls;
+  assert.equal(request.path, '/api/me/password/setup-link');
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.Authorization, 'Bearer test-access');
+  assert.equal(request.body, undefined);
+  assert.equal(submit.path, '/api/auth/initial-password');
+  assert.equal(submit.method, 'POST');
+  assert.equal(submit.headers.Authorization, undefined);
+  assert.deepEqual(JSON.parse(submit.body), { token, newPassword: 'some password' });
+});
 
 test('shared API completes signup, keeps official email until proof confirmation and preserves a session after bad reauth', async () => {
   resetSession(); resetMockDb();

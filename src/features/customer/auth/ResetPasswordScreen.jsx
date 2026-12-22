@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { tokens } from '../../../api/tokenStore';
-import { resetPassword } from '../../../api/auth';
+import { resetPassword, setInitialPassword } from '../../../api/auth';
 import useAuth from '../../../hooks/useAuth';
 import Button from '../../../components/Button';
 import PasswordField from './PasswordField';
@@ -17,14 +17,20 @@ function extractResetToken(search) {
   return trimmed.length > 0 && trimmed.length <= 200 ? trimmed : null;
 }
 
-export default function ResetPasswordScreen() {
+function extractInitialToken(hash) {
+  const values = new URLSearchParams(hash.slice(1)).getAll('token');
+  return values.length === 1 && /^[A-Za-z0-9_-]{43,1024}$/.test(values[0]) ? values[0] : null;
+}
+
+export default function ResetPasswordScreen({ initialPassword = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { logout } = useAuth();
 
-  const urlToken = extractResetToken(location.search);
+  const urlToken = initialPassword ? extractInitialToken(location.hash) : extractResetToken(location.search);
+  const title = initialPassword ? 'Tạo mật khẩu' : 'Đặt lại mật khẩu';
   const [token, setToken] = useState(urlToken);
-  const [prevUrlToken, setPrevUrlToken] = useState(urlToken);
+  const [linkKey, setLinkKey] = useState(location.key);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errors, setErrors] = useState({});
@@ -32,36 +38,37 @@ export default function ResetPasswordScreen() {
   const [completed, setCompleted] = useState(false);
   const [tokenInvalid, setTokenInvalid] = useState(() => !urlToken);
 
-  if (urlToken && urlToken !== prevUrlToken) {
-    setPrevUrlToken(urlToken);
+  const hasLink = initialPassword ? location.hash || new URLSearchParams(location.search).has('token') : urlToken;
+  if (hasLink && (location.key !== linkKey || urlToken !== token)) {
+    setLinkKey(location.key);
     setToken(urlToken);
     setCompleted(false);
     setNewPassword('');
     setConfirmPassword('');
-    setTokenInvalid(false);
+    setTokenInvalid(!urlToken);
     setSubmitError(null);
     setErrors({});
   }
 
-  // Scrub the secret reset token via React Router so both the URL bar and location.search
-  // are cleared without corrupting React Router's history.state.
+  // Keep the secret only in memory, including when a malformed link is opened.
   useEffect(() => {
-    if (!location.search) return;
     const params = new URLSearchParams(location.search);
-    if (!params.has('token')) return;
+    if (!params.has('token') && !(initialPassword && location.hash)) return;
     params.delete('token');
     const nextSearch = params.toString();
-    const target = `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash || ''}`;
+    const target = `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${initialPassword ? '' : location.hash}`;
     navigate(target, { replace: true, state: location.state });
-  }, [location.pathname, location.search, location.hash, location.state, navigate]);
+  }, [initialPassword, location.pathname, location.search, location.hash, location.state, navigate]);
 
   const flow = useRef(0);
-  useLayoutEffect(() => () => { flow.current += 1; }, [token]);
+  useLayoutEffect(() => () => { flow.current += 1; }, [linkKey, token]);
 
   const mutation = useMutation({
     gcTime: 0,
     retry: false,
-    mutationFn: ({ resetToken, password }) => resetPassword(resetToken, password),
+    mutationFn: ({ resetToken, password }) => initialPassword
+      ? setInitialPassword(resetToken, password)
+      : resetPassword(resetToken, password),
     onSuccess: async (_, request) => {
       if (request.flow !== flow.current) return;
       if (request.generation !== tokens.getGeneration()) {
@@ -69,15 +76,17 @@ export default function ResetPasswordScreen() {
         return;
       }
       // Backend revokes all sessions of the reset account; also revoke any other session on a shared browser.
-      setAuthFlash('passwordReset');
+      const flash = initialPassword ? 'passwordChanged' : 'passwordReset';
+      setAuthFlash(flash);
       await logout().catch(() => {});
       if (request.flow !== flow.current) return;
-      navigate('/login', { replace: true, state: { passwordReset: true } });
+      navigate('/login', { replace: true, state: { [flash]: true } });
     },
     onError: (failure, request) => {
       if (request.flow !== flow.current) return;
-      if (failure.code === 'RESET_TOKEN_INVALID' || failure.status === 422) {
+      if (failure.code === 'RESET_TOKEN_INVALID' || failure.code === 'INITIAL_PASSWORD_LINK_INVALID' || failure.status === 422) {
         setTokenInvalid(true);
+        return;
       }
       const fieldErrs = {};
       if (failure.fieldErrors?.newPassword) {
@@ -86,7 +95,7 @@ export default function ResetPasswordScreen() {
           : failure.fieldErrors.newPassword;
       }
       if (Object.keys(fieldErrs).length) setErrors(fieldErrs);
-      setSubmitError(passwordResetErrorMessage(failure));
+      setSubmitError(passwordResetErrorMessage(failure, initialPassword));
     },
     onSettled: (_data, _error, request) => {
       if (request.flow !== flow.current) return;
@@ -106,8 +115,8 @@ export default function ResetPasswordScreen() {
   }
 
   return (
-    <section className="auth-screen" aria-label="Đặt lại mật khẩu">
-      <aside className="auth-screen__context" aria-label="Ngữ cảnh đặt lại mật khẩu">
+    <section className="auth-screen" aria-label={title}>
+      <aside className="auth-screen__context" aria-label="Bảo mật tài khoản">
         <h2 className="auth-screen__headline">
           Tạo mật khẩu mới.<br />Bảo vệ tài khoản của bạn.
         </h2>
@@ -118,11 +127,11 @@ export default function ResetPasswordScreen() {
       </aside>
 
       <div className="auth-form">
-        <p className="auth-form__eyebrow">ĐẶT LẠI MẬT KHẨU</p>
+        <p className="auth-form__eyebrow">{title.toUpperCase()}</p>
 
         {completed ? (
           <>
-            <h1 role="status">Đã đặt lại mật khẩu</h1>
+            <h1 role="status">{initialPassword ? 'Đã tạo mật khẩu' : 'Đã đặt lại mật khẩu'}</h1>
             <Link to="/">Về trang chủ</Link>
           </>
         ) : tokenInvalid ? (
@@ -131,12 +140,13 @@ export default function ResetPasswordScreen() {
             <div className="auth-form__notice" role="alert">
               <strong>Không thể sử dụng liên kết này</strong>
               <p>
-                {submitError ||
-                  'Liên kết đặt lại mật khẩu bị thiếu, không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.'}
+                {initialPassword
+                  ? 'Liên kết tạo mật khẩu không hợp lệ hoặc đã hết hạn. Đăng nhập và yêu cầu liên kết mới trong phần bảo mật tài khoản.'
+                  : 'Liên kết đặt lại mật khẩu bị thiếu, không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.'}
               </p>
             </div>
             <div className="auth-form__actions">
-              <Link className="button button--solid button--brand button--default auth-form__link-btn" to="/forgot-password">
+              <Link className="button button--solid button--brand button--default auth-form__link-btn" to={initialPassword ? "/profile/info" : "/forgot-password"}>
                 Yêu cầu liên kết mới
               </Link>
               <Link className="auth-form__continue" to="/login">
@@ -146,7 +156,7 @@ export default function ResetPasswordScreen() {
           </>
         ) : (
           <>
-            <h1>Đặt mật khẩu mới</h1>
+            <h1>{initialPassword ? 'Tạo mật khẩu đăng nhập' : 'Đặt mật khẩu mới'}</h1>
             <p className="auth-form__description">
               Sau khi cập nhật, tất cả phiên đăng nhập hiện có sẽ được đăng xuất để đảm bảo an toàn.
             </p>
@@ -184,12 +194,12 @@ export default function ResetPasswordScreen() {
               />
               {submitError && (
                 <div className="auth-form__notice" role="alert">
-                  <strong>Chưa thể đặt lại mật khẩu</strong>
+                  <strong>{initialPassword ? 'Chưa thể tạo mật khẩu' : 'Chưa thể đặt lại mật khẩu'}</strong>
                   <p>{submitError}</p>
                 </div>
               )}
               <Button type="submit" loading={mutation.isPending}>
-                {mutation.isPending ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
+                {mutation.isPending ? 'Đang cập nhật…' : initialPassword ? 'Tạo mật khẩu' : 'Cập nhật mật khẩu'}
               </Button>
             </form>
           </>

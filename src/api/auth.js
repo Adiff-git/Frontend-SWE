@@ -28,6 +28,7 @@ export const confirmRegistration = (pending, code, password, options) => startSe
 export const login = (identifier, password, options) => startSession('/api/auth/login', { identifier, password }, options);
 export const changePassword = (currentPassword, newPassword) => api.put('/api/auth/password', { currentPassword, newPassword }, { expectedStatus: 204 });
 export const requestPasswordReset = (email) => api.post('/api/auth/password-reset/request', { email }, { auth: false, expectedStatus: 202 });
+export const setInitialPassword = (token, newPassword) => api.post('/api/auth/initial-password', { token, newPassword }, { auth: false, expectedStatus: 204 });
 export const resetPassword = (token, newPassword) => api.post('/api/auth/password-reset', { token, newPassword }, { auth: false, expectedStatus: 204 });
 export const deactivateAccount = (currentPassword) => api.post('/api/auth/account/deactivate', { currentPassword }, { expectedStatus: 204 });
 export async function revokeToken(refreshToken) {

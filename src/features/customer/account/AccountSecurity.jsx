@@ -11,7 +11,7 @@ import useAuth from '../../../hooks/useAuth';
 import { changePassword, deactivateAccount } from '../../../api/auth';
 import { assertSession } from '../../../api/client';
 import { tokens } from '../../../api/tokenStore';
-import { createEmailChallenge, getEmailChallenge, confirmEmailChallenge, reauthenticate, getGoogleConnection, createInitialPassword } from '../../../api/identity';
+import { createEmailChallenge, getEmailChallenge, confirmEmailChallenge, reauthenticate, getGoogleConnection, requestInitialPasswordLink } from '../../../api/identity';
 import { beginGoogle, takeGoogleProof, clearGoogleProof } from '../auth/googleFlow';
 import { setAuthFlash } from '../auth/navigation';
 import { accountSecurityErrorMessage, validateAuth, validateCurrentPassword } from '../auth/authValidation';
@@ -26,7 +26,6 @@ const deliveryLabels = { QUEUED: 'Đang chờ gửi', SENT: 'Đã gửi', FAILED
 function panelForOperation(operation) {
   if (operation === 'EMAIL_CHANGE') return 'email';
   if (operation === 'CONNECT_GOOGLE') return 'google';
-  if (operation === 'INITIAL_PASSWORD') return 'password';
   return null;
 }
 
@@ -142,28 +141,17 @@ export default function AccountSecurity() {
         clearGoogleProof();
         setGoogleProof(null);
         await beginGoogle({ mode: 'LINK', recentAuthProof: proof });
+      } else if (name === 'setupLink') {
+        await requestInitialPasswordLink();
+        assertSession(owner);
+        setActivePanel(null);
+        setNotice('Hãy kiểm tra hộp thư ' + user.email + ' và mở liên kết trong 5 phút. Giữ phiên đăng nhập này cho đến khi tạo xong mật khẩu.');
       } else if (name === 'password') {
-        if (user.hasLocalPassword) {
-          const invalidCurrent = validateCurrentPassword(password);
-          if (invalidCurrent) throw new Error(invalidCurrent);
-        }
+        const invalidCurrent = validateCurrentPassword(password);
+        if (invalidCurrent) throw new Error(invalidCurrent);
         const invalid = validateAuth({ email: 'validation@example.test', password: newPassword, confirmPassword: confirmation }, true);
         if (invalid.password || invalid.confirmPassword) throw new Error(invalid.password || invalid.confirmPassword);
-        if (user.hasLocalPassword) await changePassword(password, newPassword);
-        else {
-          const proof = await proofFor('INITIAL_PASSWORD');
-          try {
-            await createInitialPassword(newPassword, proof);
-            clearGoogleProof();
-            setGoogleProof(null);
-          } catch (err) {
-            if (err?.status === 401 || err?.status === 409) {
-              clearGoogleProof();
-              setGoogleProof(null);
-            }
-            throw err;
-          }
-        }
+        await changePassword(password, newPassword);
         assertSession(owner);
         setAuthFlash('passwordChanged');
         clearSession();
@@ -243,6 +231,7 @@ export default function AccountSecurity() {
   const emailPanelOpen = activePanel === 'email';
   const verifyingCurrentEmail = challenge && purpose === 'REGISTRATION';
   const googlePanelOpen = activePanel === 'google' && connection.data?.connected === false;
+  const canRequestLink = Boolean(user.email && user.emailVerified);
   const passwordPanelOpen = activePanel === 'password';
 
   return (
@@ -508,10 +497,12 @@ export default function AccountSecurity() {
           </div>
 
           {passwordPanelOpen && (
-            !user.hasLocalPassword && !hasProofFor('INITIAL_PASSWORD') ? (
+            !user.hasLocalPassword ? (
               <fieldset disabled={pending} className="account-security__panel">
                 <p className="account-security__row-value">
-                  Xác thực lại đúng tài khoản Google đang liên kết trước khi tạo mật khẩu đăng nhập.
+                  {canRequestLink
+                    ? <>Liên kết tạo mật khẩu sẽ được gửi đến <strong>{user.email}</strong>. Liên kết có hiệu lực 5 phút. Vui lòng giữ phiên đăng nhập này cho đến khi hoàn tất.</>
+                    : 'Vui lòng thêm và xác thực email ở mục Email trước khi tạo mật khẩu.'}
                 </p>
                 <div className="account-security__row-actions">
                   <Button
@@ -525,9 +516,10 @@ export default function AccountSecurity() {
                   <Button
                     type="button"
                     size="compact"
-                    onClick={() => action.mutate('reauth:INITIAL_PASSWORD')}
+                    disabled={!canRequestLink}
+                    onClick={() => action.mutate('setupLink')}
                   >
-                    Xác thực Google để tạo mật khẩu
+                    Gửi liên kết tạo mật khẩu
                   </Button>
                 </div>
               </fieldset>
@@ -539,18 +531,12 @@ export default function AccountSecurity() {
                 }}
               >
                 <fieldset disabled={pending} className="account-security__panel">
-                  {user.hasLocalPassword ? (
-                    <PasswordField
-                      label="Mật khẩu hiện tại"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      autoComplete="current-password"
-                    />
-                  ) : (
-                    <p role="status" className="account-security__proof-banner">
-                      Đã xác thực Google đến {new Date(googleProof.expiresAt).toLocaleTimeString('vi-VN')}.
-                    </p>
-                  )}
+                  <PasswordField
+                    label="Mật khẩu hiện tại"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password"
+                  />
                   <div className="account-security__password-grid">
                     <PasswordField
                       label="Mật khẩu mới"
