@@ -23,8 +23,8 @@ function getStorageKey(userId) {
 
 function loadStoredConversation(userId) {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return null
-    const raw = window.sessionStorage.getItem(getStorageKey(userId))
+    if (typeof window === 'undefined' || !window.localStorage) return null
+    const raw = window.localStorage.getItem(getStorageKey(userId))
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (!parsed || !Array.isArray(parsed.messages) || !Array.isArray(parsed.history)) return null
@@ -40,12 +40,12 @@ function loadStoredConversation(userId) {
 
 function saveStoredConversation(userId, state) {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return
+    if (typeof window === 'undefined' || !window.localStorage) return
     if (state.messages.length === 0 && !state.sessionId) {
-      window.sessionStorage.removeItem(getStorageKey(userId))
+      window.localStorage.removeItem(getStorageKey(userId))
       return
     }
-    window.sessionStorage.setItem(getStorageKey(userId), JSON.stringify(state))
+    window.localStorage.setItem(getStorageKey(userId), JSON.stringify(state))
   } catch {
     // Ignore storage quota or private-mode errors.
   }
@@ -85,10 +85,13 @@ function ChatWidget() {
   const [sessionId, setSessionId] = useState(() => initialStored?.sessionId ?? null)
   const [draft, setDraft] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [streamingDraft, setStreamingDraft] = useState('')
   const [failedTurn, setFailedTurn] = useState(null)
   const [actionStates, setActionStates] = useState({})
   const [batchRunningId, setBatchRunningId] = useState(null)
   const [isNearBottom, setIsNearBottom] = useState(true)
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [checkoutOnlyNewItem, setCheckoutOnlyNewItem] = useState(true)
 
   const panelId = useId()
   const headingId = useId()
@@ -127,6 +130,7 @@ function ChatWidget() {
     requestRef.current = null
     pendingRef.current = false
     setIsLoading(false)
+    setStreamingDraft('')
     setFailedTurn(null)
     setMessages([])
     setHistory([])
@@ -154,6 +158,7 @@ function ChatWidget() {
   async function requestResponse(turn, attempt = 0) {
     pendingRef.current = true
     setIsLoading(true)
+    setStreamingDraft('')
     setFailedTurn(null)
     const controller = new AbortController()
     requestRef.current = controller
@@ -167,7 +172,11 @@ function ChatWidget() {
           sessionId: turnSessionId,
           history: turnHistory,
         },
-        { signal: controller.signal, attempt },
+        {
+          signal: controller.signal,
+          attempt,
+          onDelta: (partialText) => setStreamingDraft(partialText),
+        },
       )
 
       const response = {
@@ -182,10 +191,16 @@ function ChatWidget() {
 
       setMessages((previous) => [...previous, response])
       if (result.sessionId) setSessionId(result.sessionId)
+      const productSummary =
+        result.products?.length > 0
+          ? `\n[Sản phẩm đã gợi ý: ${result.products
+              .map((p) => `#${p.id} ${p.name}`)
+              .join('; ')}]`
+          : ''
       setHistory((previous) => [
         ...previous.slice(-(MAX_CHAT_HISTORY_MESSAGES - 2)),
         { role: 'user', content: turn.content },
-        { role: 'assistant', content: result.answer },
+        { role: 'assistant', content: `${result.answer}${productSummary}` },
       ])
     } catch (error) {
       if (error.name !== 'AbortError') {
@@ -201,6 +216,7 @@ function ChatWidget() {
       if (!controller.signal.aborted) {
         pendingRef.current = false
         setIsLoading(false)
+        setStreamingDraft('')
         requestRef.current = null
       }
     }
@@ -299,10 +315,16 @@ function ChatWidget() {
         if (currentStatus === 'confirmed' || currentStatus === 'cancelled') continue
 
         const action = actions[idx]
+        const actionType = action?.actionType || action?.type
+        const hasCheckoutInBatch = actions.some(
+          (item) => (item.actionType || item.type) === 'PLACE_ORDER',
+        )
         setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'loading' } }))
         try {
-          const outcome = await executePendingAction(action)
-          const actionType = action?.actionType || action?.type
+          const outcome = await executePendingAction(action, {
+            selectOnlyThisItem:
+              actionType === 'ADD_TO_CART' && hasCheckoutInBatch && checkoutOnlyNewItem,
+          })
           if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
             void queryClient?.invalidateQueries({ queryKey: ['cart'] })
           }
@@ -365,7 +387,7 @@ function ChatWidget() {
     if (isOpen && pinnedRef.current && messagesRef.current) {
       messagesRef.current.scrollTop = messagesRef.current.scrollHeight
     }
-  }, [isOpen, messages, isLoading, failedTurn])
+  }, [isOpen, messages, isLoading, streamingDraft, failedTurn])
 
   function closeWidget() {
     pinnedRef.current = true
@@ -468,7 +490,7 @@ function ChatWidget() {
       <dialog
         ref={dialogRef}
         id={panelId}
-        className="chat-widget__panel"
+        className={`chat-widget__panel${isExpanded ? ' chat-widget__panel--expanded' : ''}`}
         aria-labelledby={headingId}
         onCancel={(event) => {
           event.preventDefault()
@@ -496,6 +518,15 @@ function ChatWidget() {
               Làm mới
             </button>
           )}
+          <button
+            type="button"
+            className="chat-widget__expand"
+            aria-label={isExpanded ? 'Thu gọn khung trò chuyện' : 'Mở rộng khung trò chuyện'}
+            title={isExpanded ? 'Thu gọn' : 'Mở rộng'}
+            onClick={() => setIsExpanded((prev) => !prev)}
+          >
+            {isExpanded ? 'Thu gọn' : 'Mở rộng'}
+          </button>
           <button
             type="button"
             className="chat-widget__close"
@@ -617,6 +648,22 @@ function ChatWidget() {
                     <div className="chat-widget__actions-wrap">
                       {unsettledActions.length >= 2 && (
                         <div className="chat-widget__express-bar">
+                          {hasCheckoutStep &&
+                            message.pendingActions.some(
+                              (item) => (item.actionType || item.type) === 'ADD_TO_CART',
+                            ) && (
+                              <label className="chat-widget__express-scope">
+                                <input
+                                  type="checkbox"
+                                  checked={checkoutOnlyNewItem}
+                                  disabled={isBatchRunning}
+                                  onChange={(e) => setCheckoutOnlyNewItem(e.target.checked)}
+                                />
+                                <span>
+                                  Chỉ thanh toán sản phẩm này (bỏ chọn các món cũ trong giỏ)
+                                </span>
+                              </label>
+                            )}
                           <Button
                             type="button"
                             className="chat-widget__express-btn"
@@ -696,10 +743,21 @@ function ChatWidget() {
                   )}
               </div>
             ))}
+            {isLoading && streamingDraft && (
+              <div className="chat-widget__message chat-widget__message--assistant">
+                <div className="chat-widget__message-head">
+                  <p className="chat-widget__sender">Trợ lý Chạm Tech</p>
+                  <span className="chat-widget__verified-badge chat-widget__verified-badge--no">
+                    Đang trả lời…
+                  </span>
+                </div>
+                <div className="chat-widget__content">{renderFormattedMessage(streamingDraft)}</div>
+              </div>
+            )}
           </div>
 
           <p role="status" className="chat-widget__status">
-            {isLoading ? 'Đang tìm kiếm và tổng hợp tư vấn…' : ''}
+            {isLoading && !streamingDraft ? 'Đang tìm kiếm và tổng hợp tư vấn…' : ''}
           </p>
 
           {failedTurn && (
