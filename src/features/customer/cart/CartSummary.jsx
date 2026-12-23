@@ -32,10 +32,6 @@ export default function CartSummary({ cart, busy = false, onCheckout }) {
         >
           Tiếp tục đặt hàng
         </button>
-        <div className="cart-summary__login">
-          <strong>Đặt hàng sẽ mở bước tiếp theo</strong>
-          <p>Chức năng đặt hàng nằm ngoài phạm vi tích hợp giỏ hàng này.</p>
-        </div>
       </section>
       <div className="cart-summary__payment" data-node-id="299:361">Chọn phương thức thanh toán ở bước tiếp theo</div>
     </aside>
