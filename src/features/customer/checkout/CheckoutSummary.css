@@ -10,6 +10,8 @@
 .checkout-summary__item div strong { color: var(--color-text); font: 700 14px/1.5 var(--font-family-heading); }
 .checkout-summary__item div span, .checkout-summary__item div small { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
 .checkout-summary__item b { color: var(--color-text); font: 700 14px/1.5 var(--font-family-heading); white-space: nowrap; }
+.checkout-summary__item > div { min-width: 0; }
+.checkout-summary__item .checkout-summary__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .checkout-summary__ledger { display: grid; gap: 8px; margin-top: 12px; padding: 14px 0; border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }
 .checkout-summary__ledger div { display: flex; justify-content: space-between; gap: 10px; color: var(--color-text-secondary); font-size: 13px; }
 .checkout-summary__ledger strong { color: var(--color-text); font: 600 15px/1.5 var(--font-family-heading); white-space: nowrap; }
