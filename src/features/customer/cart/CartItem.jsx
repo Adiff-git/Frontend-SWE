@@ -9,7 +9,7 @@ export default function CartItem({
   item,
   busy = false,
   variants = [],
-  onToggle,
+  onToggle = () => {},
   onQuantityChange,
   onVariantRequest,
   onVariantChange,
