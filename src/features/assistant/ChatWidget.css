@@ -615,3 +615,28 @@
 .chat-widget__express-scope input {
   margin-top: 2px;
 }
+
+.chat-widget__header {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.chat-widget__identity {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.chat-widget__title,
+.chat-widget__subtitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-widget__reset,
+.chat-widget__expand {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 4px 7px;
+  font-size: 11px;
+}
