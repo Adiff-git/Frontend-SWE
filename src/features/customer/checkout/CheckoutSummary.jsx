@@ -22,7 +22,9 @@ export default function CheckoutSummary({
     <header className="checkout-summary__header" data-node-id="299:1982"><h2>Tóm tắt đơn hàng</h2><span>{items.length} món</span></header>
     <div className="checkout-summary__items" data-node-id="299:1986">{items.map((item, index) => <article className="checkout-summary__item" key={item.id} data-node-id={index === 0 ? "299:1987" : "299:1995"}>
       {item.primaryImageUrl ? <img src={item.primaryImageUrl} alt="" /> : <div className="checkout-summary__thumb-placeholder" />}
-      <div><strong>{item.productName}</strong><span>{formatVariantDescription(item.options, item.sku)}</span><small>SL {item.quantity}</small></div>
+      <div>
+      <strong className="checkout-summary__name" title={item.productName}>{item.productName}</strong>
+      <span>{formatVariantDescription(item.options, item.sku)}</span><small>SL {item.quantity}</small></div>
       <b>{money(item.subtotal?.amount)}</b>
     </article>)}</div>
     <div className="checkout-summary__ledger">
