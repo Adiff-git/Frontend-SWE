@@ -66,7 +66,7 @@ export default function ProductDetailPage() {
           </div>
         </ProductHero>
         <ProductDescription key={id} description={data.description} />
-        <ProductReviews reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
+        <ProductReviews productId={id} reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>
     </div>
