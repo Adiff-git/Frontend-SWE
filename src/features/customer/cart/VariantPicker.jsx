@@ -16,7 +16,7 @@ export default function VariantPicker({ item, variants = [], busy = false, onSel
             onClick={() => onSelect?.(variant.variantId)}
           >
             <strong>{variant.storage}</strong>
-            <span>{variant.priceDisplay ?? variant.price}</span>
+            <span>{variant.priceDisplay ?? variant.price.toLocaleString('vi-VN') + '₫'}</span>
           </button>
         ))
       )}
