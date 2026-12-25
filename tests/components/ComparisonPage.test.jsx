@@ -56,7 +56,7 @@ it('removes a column and hides comparison below two selections', async () => {
   expect(within(remaining).queryByText('Beta')).toBeNull();
   expect(within(remaining).getByText('Gamma')).toBeVisible();
   fireEvent.click(screen.getByLabelText('Bỏ Gamma khỏi so sánh'));
-  expect(screen.getByText(/Hãy chọn ít nhất 2/)).toBeVisible();
+  expect(screen.getByText(/Đã chọn 1\/3 sản phẩm/)).toBeVisible();
   expect(screen.queryByRole('region', { name: /Bảng so sánh/ })).toBeNull();
 });
 
