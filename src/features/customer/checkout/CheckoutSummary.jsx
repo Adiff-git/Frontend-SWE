@@ -12,11 +12,11 @@ export default function CheckoutSummary({
   shippingFee,
   total,
   points = 0,
-  online,
   invalidAmount,
   submitting = false,
   disabled = false,
   onConfirm,
+  children,
 }) {
   return <section className="checkout-summary" data-node-id="299:1981">
     <header className="checkout-summary__header" data-node-id="299:1982"><h2>Tóm tắt đơn hàng</h2><span>{items.length} món</span></header>
@@ -27,6 +27,7 @@ export default function CheckoutSummary({
       <span>{formatVariantDescription(item.options, item.sku)}</span><small>SL {item.quantity}</small></div>
       <b>{money(item.subtotal?.amount)}</b>
     </article>)}</div>
+    {children}
     <div className="checkout-summary__ledger">
       <div><span>Tiền hàng ({items.length} sản phẩm)</span><strong>{money(subtotal)}</strong></div>
       {voucherDiscount > 0 && <div><span>Voucher</span><strong className="checkout-summary__free">-{money(voucherDiscount)}</strong></div>}
@@ -36,7 +37,7 @@ export default function CheckoutSummary({
     <div className="checkout-summary__total"><strong>TỔNG THANH TOÁN:</strong><b>{money(total)}</b><span>Đã bao gồm VAT</span></div>
     {invalidAmount && <p role="alert">Số tiền qua VNPAY phải từ 5.000₫ đến 50.000.000₫.</p>}
     <button className="checkout-summary__confirm" type="button" onClick={onConfirm} disabled={disabled}>
-      {submitting ? "ĐANG XỬ LÝ..." : <>{online ? "THANH TOÁN VNPAY" : "XÁC NHẬN ĐẶT HÀNG"} ({money(total)}) <IconArrowRight size={16} /></>}
+      {submitting ? "Đang xử lý..." : <>Đặt hàng <IconArrowRight size={16} /></>}
     </button>
     <Link className="checkout-summary__back" to="/cart"><span aria-hidden="true">←</span> Quay lại giỏ hàng</Link>
   </section>;

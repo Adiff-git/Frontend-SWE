@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { QueryClientContext } from '@tanstack/react-query'
+import { IconArrowDown, IconArrowsMaximize, IconArrowsMinimize, IconRefresh, IconSparkles, IconX } from '@tabler/icons-react'
 import { Link, useNavigate } from 'react-router-dom'
 import Button from '../../components/Button'
 import ProductLink from '../customer/products/ProductLink'
@@ -499,6 +500,7 @@ function ChatWidget() {
         onKeyDown={handleKeyDown}
       >
         <header className="chat-widget__header">
+          <span className="chat-widget__avatar" aria-hidden="true"><IconSparkles size={20} /></span>
           <div className="chat-widget__identity">
             <h2 ref={headingRef} id={headingId} tabIndex={-1} className="chat-widget__title">
               Trợ lý Chạm Tech
@@ -510,32 +512,31 @@ function ChatWidget() {
           {messages.length > 0 && (
             <button
               type="button"
-              className="chat-widget__reset"
+              className="chat-widget__icon-btn"
               aria-label="Cuộc trò chuyện mới"
               title="Cuộc trò chuyện mới"
               onClick={resetConversation}
             >
-              Làm mới
+              <IconRefresh size={18} aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
-            className="chat-widget__expand"
+            className="chat-widget__icon-btn chat-widget__expand"
             aria-label={isExpanded ? 'Thu gọn khung trò chuyện' : 'Mở rộng khung trò chuyện'}
             title={isExpanded ? 'Thu gọn' : 'Mở rộng'}
             onClick={() => setIsExpanded((prev) => !prev)}
           >
-            {isExpanded ? 'Thu gọn' : 'Mở rộng'}
+            {isExpanded ? <IconArrowsMinimize size={18} aria-hidden="true" /> : <IconArrowsMaximize size={18} aria-hidden="true" />}
           </button>
           <button
             type="button"
-            className="chat-widget__close"
+            className="chat-widget__icon-btn chat-widget__close"
             aria-label="Đóng trợ lý mua sắm"
+            title="Đóng"
             onClick={closeWidget}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <IconX size={18} aria-hidden="true" />
           </button>
         </header>
 
@@ -549,7 +550,6 @@ function ChatWidget() {
           {messages.length === 0 && (
             <div className="chat-widget__welcome">
               <div className="chat-widget__message chat-widget__message--assistant">
-                <p className="chat-widget__sender">Trợ lý Chạm Tech</p>
                 <p>Xin chào! Bạn đang cần tìm laptop, phụ kiện hay thiết bị điện tử nào hôm nay?</p>
               </div>
               <div className="chat-widget__suggestions" aria-label="Gợi ý câu hỏi">
@@ -564,6 +564,9 @@ function ChatWidget() {
                   </button>
                 ))}
               </div>
+              <Link className="chat-widget__browse" to="/products">
+                Xem tất cả sản phẩm →
+              </Link>
             </div>
           )}
 
@@ -576,11 +579,11 @@ function ChatWidget() {
           >
             {messages.map((message) => (
               <div key={message.id} className={`chat-widget__message chat-widget__message--${message.role}`}>
-                <div className="chat-widget__message-head">
-                  <p className="chat-widget__sender">
-                    {message.role === 'user' ? 'Bạn' : 'Trợ lý Chạm Tech'}
-                  </p>
-                  {message.role === 'assistant' && (
+                <span className="chat-widget__sr-only">
+                  {message.role === 'user' ? 'Bạn: ' : 'Trợ lý Chạm Tech: '}
+                </span>
+                {message.role === 'assistant' && (
+                  <div className="chat-widget__message-head">
                     <span
                       className={`chat-widget__verified-badge ${
                         message.catalogVerified
@@ -588,10 +591,10 @@ function ChatWidget() {
                           : 'chat-widget__verified-badge--no'
                       }`}
                     >
-                      {message.catalogVerified ? 'Đã xác minh catalog' : 'Tư vấn chung'}
+                      {message.catalogVerified ? '✓ Thông tin từ cửa hàng' : 'Tư vấn chung'}
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
                 <div className="chat-widget__content">
                   {message.role === 'assistant' ? renderFormattedMessage(message.content) : message.content}
                 </div>
@@ -745,20 +748,19 @@ function ChatWidget() {
             ))}
             {isLoading && streamingDraft && (
               <div className="chat-widget__message chat-widget__message--assistant">
-                <div className="chat-widget__message-head">
-                  <p className="chat-widget__sender">Trợ lý Chạm Tech</p>
-                  <span className="chat-widget__verified-badge chat-widget__verified-badge--no">
-                    Đang trả lời…
-                  </span>
-                </div>
                 <div className="chat-widget__content">{renderFormattedMessage(streamingDraft)}</div>
               </div>
             )}
           </div>
 
-          <p role="status" className="chat-widget__status">
+          <p role="status" className="chat-widget__sr-only">
             {isLoading && !streamingDraft ? 'Đang tìm kiếm và tổng hợp tư vấn…' : ''}
           </p>
+          {isLoading && !streamingDraft && (
+            <div className="chat-widget__typing" aria-hidden="true">
+              <span /><span /><span />
+            </div>
+          )}
 
           {failedTurn && (
             <div className="chat-widget__error">
@@ -767,19 +769,22 @@ function ChatWidget() {
             </div>
           )}
 
-          <Link className="chat-widget__browse" to="/products">
-            Xem tất cả sản phẩm →
-          </Link>
         </section>
 
         <footer className="chat-widget__footer">
           {!isNearBottom && (
-            <button type="button" className="chat-widget__latest" onClick={scrollToLatest}>
-              Tin nhắn mới nhất ↓
+            <button
+              type="button"
+              className="chat-widget__latest"
+              aria-label="Tin nhắn mới nhất"
+              title="Tin nhắn mới nhất"
+              onClick={scrollToLatest}
+            >
+              <IconArrowDown size={18} aria-hidden="true" />
             </button>
           )}
           <form onSubmit={submitMessage}>
-            <label className="chat-widget__label" htmlFor={inputId}>
+            <label className="chat-widget__sr-only" htmlFor={inputId}>
               Nhắn cho trợ lý
             </label>
             <div className="chat-widget__composer">
@@ -789,7 +794,7 @@ function ChatWidget() {
                 className="chat-widget__input"
                 rows={2}
                 maxLength={MAX_CHAT_MESSAGE_LENGTH}
-                placeholder="Hỏi về sản phẩm, giá hoặc so sánh…"
+                placeholder="Hỏi về sản phẩm, giá…"
                 aria-describedby={hintId}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
@@ -805,7 +810,7 @@ function ChatWidget() {
                 <span aria-hidden="true">↑</span>
               </Button>
             </div>
-            <p id={hintId} className="chat-widget__composer-hint">
+            <p id={hintId} className="chat-widget__sr-only">
               {mockMode ? 'Chế độ Demo · ' : ''}Tối đa 4.000 ký tự. Shift+Enter để xuống dòng.
             </p>
             {draft.length >= 3600 && (

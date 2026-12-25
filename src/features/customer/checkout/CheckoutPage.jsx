@@ -87,14 +87,6 @@ export default function CheckoutPage() {
           />
         </div>
         <div className="checkout-page__aside">
-          <VoucherPicker
-            vouchers={checkout.vouchers}
-            selected={checkout.voucher}
-            clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
-            busy={checkout.voucherBusy || checkout.submitting}
-            onApplyCode={checkout.applyCode}
-            onSelect={checkout.selectVoucher}
-          />
           <CheckoutSummary
             items={checkout.items}
             subtotal={checkout.subtotal}
@@ -102,12 +94,21 @@ export default function CheckoutPage() {
             shippingFee={checkout.shippingFee}
             total={checkout.total}
             points={checkout.validPoints ? Number(checkout.points) : 0}
-            online={checkout.online}
             invalidAmount={checkout.invalidAmount}
             submitting={checkout.submitting}
             disabled={!checkout.canSubmit}
             onConfirm={handleConfirm}
-          />
+          >
+            <VoucherPicker
+              vouchers={checkout.vouchers}
+              selected={checkout.voucher}
+              clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
+              busy={checkout.voucherBusy || checkout.submitting}
+              onApplyCode={checkout.applyCode}
+              onSelect={checkout.selectVoucher}
+              subtotal={checkout.subtotal}
+            />
+          </CheckoutSummary>
           <CheckoutTrust />
         </div>
       </div>
