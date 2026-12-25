@@ -214,6 +214,7 @@ describe('ChatWidget', () => {
     expect(execSpy).toHaveBeenCalledTimes(1);
     expect(execSpy).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'act-add-1', type: 'ADD_TO_CART' }),
+      { auto: false },
     );
 
     fireEvent.click(cancelButtons[1]);
@@ -255,6 +256,7 @@ describe('ChatWidget', () => {
     expect(execSpy).toHaveBeenCalledTimes(1);
     expect(execSpy).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'act-order-1', type: 'PLACE_ORDER' }),
+      { auto: false },
     );
   });
 
@@ -453,5 +455,96 @@ describe('ChatWidget', () => {
     expect(finalResult.catalogVerified).toBe(true);
     expect(finalResult.answer).toBe('Xin chào, mẫu laptop này rất hợp.');
     expect(finalResult.quickReplies).toEqual(['Xem chi tiết', 'Mua ngay']);
+  });
+
+  describe('placing orders from chat', () => {
+    const orderAction = (payload) => ({
+      actionType: 'PLACE_ORDER',
+      requiresConfirmation: true,
+      summary: 'Đặt hàng: 1 sản phẩm · COD',
+      payload: {
+        items: [{ productVariantId: 'var-1', quantity: 1 }],
+        paymentMethodCode: 'COD',
+        pointsToUse: 100000,
+        ...payload,
+      },
+    });
+
+    async function askToOrder(actions, text = 'Đặt sản phẩm này') {
+      vi.spyOn(assistantApi, 'sendAssistantMessage').mockResolvedValue({
+        answer: 'Mình đã chuẩn bị đơn hàng.',
+        sessionId: 's-1',
+        catalogVerified: true,
+        recommendedProductIds: [],
+        products: [],
+        pendingActions: actions,
+        quickReplies: [],
+      });
+      renderWithProviders(<ChatWidget />, { authValue: authenticatedAuthValue });
+      fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+      fireEvent.change(screen.getByPlaceholderText(/hỏi về sản phẩm/i), { target: { value: text } });
+      fireEvent.submit(screen.getByRole('button', { name: /gửi tin nhắn/i }).closest('form'));
+    }
+
+    it('labels the card by payment method and shows the order link after a COD order', async () => {
+      const execSpy = vi.spyOn(assistantApi, 'executePendingAction').mockResolvedValue({
+        order: { id: 42, orderNumber: 'ORD-42', payableTotal: { amount: 2095000, currency: 'VND' } },
+      });
+      await askToOrder([orderAction()]);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Đặt hàng' }));
+
+      expect(await screen.findByText('Đã đặt hàng thành công.')).toBeInTheDocument();
+      expect(screen.getByText('✓ Đơn ORD-42')).toBeInTheDocument();
+      expect(screen.getByText(/2\.095\.000/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Xem chi tiết đơn hàng' })).toHaveAttribute('href', '/orders/42');
+      expect(execSpy).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'PLACE_ORDER' }), { auto: false });
+    });
+
+    it('offers a VNPAY button instead of ordering silently', async () => {
+      await askToOrder([orderAction({ paymentMethodCode: 'VNPAY' })]);
+      expect(await screen.findByRole('button', { name: 'Thanh toán qua VNPAY' })).toBeInTheDocument();
+    });
+
+    it('places the order by itself when the assistant flags a COD autoExecute', async () => {
+      const execSpy = vi.spyOn(assistantApi, 'executePendingAction').mockResolvedValue({
+        order: { id: 7, orderNumber: 'ORD-7', payableTotal: { amount: 500000, currency: 'VND' } },
+      });
+      await askToOrder([orderAction({ autoExecute: true })], 'Đặt luôn bằng COD');
+
+      expect(await screen.findByRole('link', { name: 'Xem chi tiết đơn hàng' })).toHaveAttribute('href', '/orders/7');
+      expect(execSpy).toHaveBeenCalledTimes(1);
+      expect(execSpy).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'PLACE_ORDER' }), { auto: true });
+    });
+
+    it('keeps the card and shows the reason when the automatic order fails', async () => {
+      vi.spyOn(assistantApi, 'executePendingAction').mockRejectedValue(new Error('Sản phẩm đã hết hàng.'));
+      await askToOrder([orderAction({ autoExecute: true })], 'Đặt luôn bằng COD');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Sản phẩm đã hết hàng.');
+      expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeInTheDocument();
+      expect(screen.queryByText('Đã đặt hàng thành công.')).not.toBeInTheDocument();
+    });
+
+    it('does not place anything by itself without autoExecute', async () => {
+      const execSpy = vi.spyOn(assistantApi, 'executePendingAction').mockResolvedValue({});
+      await askToOrder([orderAction()]);
+      await screen.findByRole('button', { name: 'Đặt hàng' });
+      expect(execSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows the welcome prompts with a browse link, and a typing indicator while waiting', async () => {
+    let finish;
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { container } = renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+
+    expect(screen.getByRole('link', { name: /Xem tất cả sản phẩm/ })).toHaveAttribute('href', '/products');
+    fireEvent.click(screen.getByRole('button', { name: 'Laptop lập trình dưới 15 triệu' }));
+
+    await waitFor(() => expect(container.ownerDocument.querySelector('.chat-widget__typing')).toBeInTheDocument());
+    finish({ answer: 'Xong.', products: [], pendingActions: [], quickReplies: [] });
+    await waitFor(() => expect(container.ownerDocument.querySelector('.chat-widget__typing')).not.toBeInTheDocument());
   });
 });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { getAddresses, createAddress } from "../../../api/addresses.js";
 import { getStore, getPoints, getCart, listPaymentMethods, listVouchers, applyVoucher, removeVoucher, placeOrder } from "./checkoutApi.js";
 
@@ -35,6 +36,8 @@ function fetchCheckoutData() {
 }
 
 export default function useCheckout() {
+  // Hints from the shopping assistant (payment method, address, points, note); all optional.
+  const prefill = useLocation().state ?? {};
   const [cart, setCart] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [addressId, setAddressId] = useState(null);
@@ -58,8 +61,15 @@ export default function useCheckout() {
     setAddresses(a);
     setVouchers(v.items);
     setPaymentMethods(p);
-    setPaymentMethodId(p.find((method) => method.code === "COD")?.id ?? p[0]?.id ?? null);
-    setAddressId((cur) => cur ?? (a.find((x) => x.isDefault) ?? a[0])?.id ?? null);
+    setPaymentMethodId(
+      (p.find((method) => method.code === prefill.paymentMethodCode)
+        ?? p.find((method) => method.code === "COD") ?? p[0])?.id ?? null,
+    );
+    setAddressId((cur) => cur ?? (a.find((x) => x.id === prefill.addressId)
+      ?? a.find((x) => x.isDefault) ?? a[0])?.id ?? null);
+    if (prefill.pointsToUse > 0) setPoints(String(prefill.pointsToUse));
+    if (typeof prefill.note === "string") setNote(prefill.note);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- prefill only seeds the first load
   }, []);
 
   // First load: loading is already true and error already null
