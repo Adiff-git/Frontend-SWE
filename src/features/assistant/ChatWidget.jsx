@@ -65,6 +65,12 @@ function getAvailabilityLabel(availability) {
   return availability.status
 }
 
+function getPlaceOrderLabel(action) {
+  const payload = action?.payload
+  if (!payload?.items?.length) return 'Đi tới thanh toán'
+  return payload.paymentMethodCode === 'VNPAY' ? 'Thanh toán qua VNPAY' : 'Đặt hàng'
+}
+
 function getActionLabel(actionType) {
   if (actionType === 'ADD_TO_CART') return 'Thêm vào giỏ'
   if (actionType === 'APPLY_VOUCHER') return 'Áp dụng voucher'
@@ -192,6 +198,15 @@ function ChatWidget() {
 
       setMessages((previous) => [...previous, response])
       if (result.sessionId) setSessionId(result.sessionId)
+      // The AI only *requests* auto-placing (COD + customer said "đặt luôn"); the executor re-checks COD.
+      const autoIndex = (result.pendingActions ?? []).findIndex(
+        (item) => item.actionType === 'PLACE_ORDER' && item.payload?.autoExecute === true,
+      )
+      if (autoIndex >= 0) {
+        void handleConfirmAction(`${response.id}-${autoIndex}`, result.pendingActions[autoIndex], {
+          auto: true,
+        })
+      }
       const productSummary =
         result.products?.length > 0
           ? `\n[Sản phẩm đã gợi ý: ${result.products
@@ -255,7 +270,42 @@ function ChatWidget() {
     return message
   }
 
-  async function handleConfirmAction(actionKey, action) {
+  function closeOnMobile() {
+    if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
+  }
+
+  // Shows what the action really did: order link, VNPAY redirect, or plain navigation.
+  function applyOutcome(outcome) {
+    if (outcome?.order) {
+      const order = outcome.order
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: ++nextIdRef.current,
+          role: 'assistant',
+          content: 'Đã đặt hàng thành công.',
+          orderResult: {
+            id: order.id,
+            number: order.orderNumber ?? `#${order.id}`,
+            total: order.payableTotal ?? null,
+          },
+        },
+      ])
+      return
+    }
+    if (outcome?.paymentId) {
+      closeOnMobile()
+      navigate(`/checkout/payments/${outcome.paymentId}`, { replace: true })
+      if (outcome.paymentUrl) window.location.assign(outcome.paymentUrl)
+      return
+    }
+    if (outcome?.navigateTo) {
+      closeOnMobile()
+      navigate(outcome.navigateTo, { state: outcome.state })
+    }
+  }
+
+  async function handleConfirmAction(actionKey, action, { auto = false } = {}) {
     if (!user && !mockMode) {
       setActionStates((prev) => ({
         ...prev,
@@ -265,16 +315,13 @@ function ChatWidget() {
     }
     setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'loading' } }))
     try {
-      const outcome = await executePendingAction(action)
+      const outcome = await executePendingAction(action, { auto })
       const actionType = action?.actionType || action?.type
-      if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
+      if (['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER'].includes(actionType)) {
         void queryClient?.invalidateQueries({ queryKey: ['cart'] })
       }
-      if (outcome?.navigateTo) {
-        if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
-        navigate(outcome.navigateTo, { state: outcome.state })
-      }
       setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'confirmed' } }))
+      applyOutcome(outcome)
     } catch (error) {
       setActionStates((prev) => ({
         ...prev,
@@ -326,11 +373,11 @@ function ChatWidget() {
             selectOnlyThisItem:
               actionType === 'ADD_TO_CART' && hasCheckoutInBatch && checkoutOnlyNewItem,
           })
-          if (actionType === 'ADD_TO_CART' || actionType === 'APPLY_VOUCHER') {
+          if (['ADD_TO_CART', 'APPLY_VOUCHER', 'PLACE_ORDER'].includes(actionType)) {
             void queryClient?.invalidateQueries({ queryKey: ['cart'] })
           }
           setActionStates((prev) => ({ ...prev, [actionKey]: { status: 'confirmed' } }))
-          if (outcome?.navigateTo) {
+          if (outcome?.navigateTo || outcome?.order || outcome?.paymentId) {
             finalNavigation = outcome
           }
         } catch (error) {
@@ -345,10 +392,7 @@ function ChatWidget() {
           break
         }
       }
-      if (!failed && finalNavigation?.navigateTo) {
-        if (window.matchMedia('(max-width: 767px)').matches) closeWidget()
-        navigate(finalNavigation.navigateTo, { state: finalNavigation.state })
-      }
+      if (!failed && finalNavigation) applyOutcome(finalNavigation)
     } finally {
       setBatchRunningId(null)
     }
@@ -582,7 +626,7 @@ function ChatWidget() {
                 <span className="chat-widget__sr-only">
                   {message.role === 'user' ? 'Bạn: ' : 'Trợ lý Chạm Tech: '}
                 </span>
-                {message.role === 'assistant' && (
+                {message.role === 'assistant' && !message.orderResult && (
                   <div className="chat-widget__message-head">
                     <span
                       className={`chat-widget__verified-badge ${
@@ -598,6 +642,17 @@ function ChatWidget() {
                 <div className="chat-widget__content">
                   {message.role === 'assistant' ? renderFormattedMessage(message.content) : message.content}
                 </div>
+                {message.orderResult && (
+                  <div className="chat-widget__order-result">
+                    <strong>✓ Đơn {message.orderResult.number}</strong>
+                    {message.orderResult.total && (
+                      <span>Tổng thanh toán {formatVndPrice(message.orderResult.total)}</span>
+                    )}
+                    <Link to={`/orders/${message.orderResult.id}`} onClick={closeOnMobile}>
+                      Xem chi tiết đơn hàng
+                    </Link>
+                  </div>
+                )}
 
                 {message.role === 'assistant' && message.products?.length > 0 && (
                   <ul className="chat-widget__products" aria-label="Sản phẩm gợi ý">
@@ -674,7 +729,11 @@ function ChatWidget() {
                             onClick={() => handleConfirmAllActions(message)}
                           >
                             {hasCheckoutStep
-                              ? 'Xác nhận tất cả & Đi tới thanh toán'
+                              ? `Xác nhận tất cả & ${getPlaceOrderLabel(
+                                  message.pendingActions.find(
+                                    (item) => (item.actionType || item.type) === 'PLACE_ORDER',
+                                  ),
+                                )}`
                               : 'Xác nhận tất cả'}
                           </Button>
                         </div>
@@ -702,7 +761,7 @@ function ChatWidget() {
                                     disabled={isBatchRunning && state.status !== 'loading'}
                                     onClick={() => handleConfirmAction(actionKey, action)}
                                   >
-                                    {actionType === 'PLACE_ORDER' ? 'Đi tới thanh toán' : 'Xác nhận'}
+                                    {actionType === 'PLACE_ORDER' ? getPlaceOrderLabel(action) : 'Xác nhận'}
                                   </Button>
                                   <button
                                     type="button"
