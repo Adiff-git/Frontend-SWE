@@ -61,7 +61,7 @@ describe('ChatWidget', () => {
       expect(screen.getByText('Đây là các mẫu laptop phù hợp.')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Đã xác minh catalog')).toBeInTheDocument();
+    expect(screen.getByText('✓ Thông tin từ cửa hàng')).toBeInTheDocument();
     const linkA = screen.getByRole('link', { name: /Laptop A/i });
     expect(linkA).toHaveAttribute('href', '/products/p-1');
     expect(screen.getByText('Còn hàng')).toBeInTheDocument();
