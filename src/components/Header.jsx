@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { IconScale } from '@tabler/icons-react';
 import useAuth from '../hooks/useAuth';
 import { isLiveAdminEnabled } from '../features/customer/auth/navigation';
 import useLogoutConfirmation from '../features/customer/account/useLogoutConfirmation';
@@ -87,8 +88,13 @@ export default function Header({ cartCount = 0 }) {
           name="q" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" type="search" />
       </form>
 
-      <Link className="header__category header__compare" to="/comparison">
-        So sánh
+      <Link
+        className="header__cart header__compare"
+        to="/comparison"
+        aria-label="So sánh sản phẩm"
+        title="So sánh sản phẩm"
+      >
+        <IconScale size={20} stroke={1.8} />
       </Link>
 
       <HistoryMenu key={location.key} authenticated={status === 'authenticated'} />

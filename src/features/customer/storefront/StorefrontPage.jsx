@@ -49,8 +49,8 @@ export default function StorefrontPage() {
 
   return (
     <div className="storefront" data-node-id="3:9206">
+      <HeroSection slides={homepage.data?.banners} />
       <div className="storefront__content">
-        <HeroSection slides={homepage.data?.banners} />
         {categories.isError ? (
           <button className="text-link" onClick={() => categories.refetch()}>Tải lại danh mục</button>
         ) : options.length > 0 && (
