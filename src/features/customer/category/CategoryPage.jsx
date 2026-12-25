@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Link } from 'react-router-dom';
 import useCategoryProducts from "./useCategory";
 import useCategories, { useCatalogFilters } from "./useCategories";
 import ActiveFilterBar from "./ActiveFilterBar.jsx";
@@ -135,6 +136,9 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
                 <div className="category-page__message">
                   <p>{q ? `Không tìm thấy sản phẩm phù hợp với “${q}”.`
                     : "Không tìm thấy sản phẩm phù hợp. Hãy thử bỏ bớt bộ lọc."}</p>
+                  <Link to="/products" className="product-listing__reset">
+                      Xem tất cả sản phẩm
+                  </Link>
                 </div>
               ) : (
                 <>
