@@ -287,7 +287,9 @@ function ChatWidget() {
           orderResult: {
             id: order.id,
             number: order.orderNumber ?? `#${order.id}`,
-            total: order.payableTotal ?? null,
+            total: order.cashPayableVnd != null
+              ? { amount: order.cashPayableVnd, currency: 'VND' }
+              : order.payableTotal ?? null,
           },
         },
       ])
@@ -646,7 +648,7 @@ function ChatWidget() {
                   <div className="chat-widget__order-result">
                     <strong>✓ Đơn {message.orderResult.number}</strong>
                     {message.orderResult.total && (
-                      <span>Tổng thanh toán {formatVndPrice(message.orderResult.total)}</span>
+                      <span>Cần thanh toán {formatVndPrice(message.orderResult.total)}</span>
                     )}
                     <Link to={`/orders/${message.orderResult.id}`} onClick={closeOnMobile}>
                       Xem chi tiết đơn hàng
