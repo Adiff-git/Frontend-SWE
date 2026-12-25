@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { IconHistory, IconStar, IconWallet } from '@tabler/icons-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import useAuth from '../../../hooks/useAuth';
+import { toMailtoHref, toTelHref, useStoreInfo } from '../../../hooks/useStoreInfo';
 import useLogoutConfirmation from './useLogoutConfirmation';
 import { getInitials } from './accountUtils';
 import badgeCheckIcon from '../../../assets/account/badge-check.svg';
@@ -13,6 +14,10 @@ import './AccountSidebar.css';
 
 export default function AccountSidebar() {
   const { user } = useAuth();
+  const { hotline, email, branches } = useStoreInfo();
+  const hotlineHref = toTelHref(hotline);
+  const emailHref = toMailtoHref(email);
+  const openingHours = branches.find((branch) => branch?.openingHours?.trim())?.openingHours?.trim() || '';
   const { requestLogout } = useLogoutConfirmation();
   const location = useLocation();
   const [failedImageUrl, setFailedImageUrl] = useState(null);
@@ -126,8 +131,20 @@ export default function AccountSidebar() {
           <span className="account-sidebar__support-title">Cần Chạm hỗ trợ?</span>
         </div>
         <div className="account-sidebar__support-body">
-          <p className="account-sidebar__support-line">Gọi 1800 6868 (miễn phí)</p>
-          <p className="account-sidebar__support-line">08:30 – 21:30 hàng ngày</p>
+          {hotline && hotlineHref ? (
+            <p className="account-sidebar__support-line">
+              Gọi <a href={hotlineHref}>{hotline}</a>
+            </p>
+          ) : email && emailHref ? (
+            <p className="account-sidebar__support-line">
+              <a href={emailHref}>{email}</a>
+            </p>
+          ) : (
+            <p className="account-sidebar__support-line">Hỗ trợ thông tin sản phẩm và đơn hàng</p>
+          )}
+          {openingHours && (
+            <p className="account-sidebar__support-line">{openingHours}</p>
+          )}
         </div>
       </div>
     </aside>
