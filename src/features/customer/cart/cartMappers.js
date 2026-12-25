@@ -55,6 +55,8 @@ export function toVoucherView(rawEntry) {
     title: rawEntry.title,
     description: rawEntry.description,
     discountType: rawEntry.discountType,
+    discountValue: rawEntry.discountValue,
+    maximumDiscount: moneyDigits(rawEntry.maximumDiscount),
     discountText: rawEntry.discountType === 'PERCENTAGE'
       ? `${rawEntry.discountValue}%`
       : formatExactVnd(rawEntry.discountValue),

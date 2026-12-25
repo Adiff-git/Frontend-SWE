@@ -7,7 +7,6 @@ import useCart from './useCart.js';
 import useVoucherWallet from './useVoucherWallet.js';
 import Breadcrumb from '../../../components/Breadcrumb.jsx';
 import './CartPage.css';
-import { getCartErrorMessage } from './cartErrors.js';
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -19,8 +18,7 @@ export default function CartPage() {
     try {
       await action(...args);
     } catch (error) {
-      const text = getCartErrorMessage(error);
-      if (text) cart.setNotice(text);
+      void error;
     }
   };
 
@@ -67,22 +65,24 @@ export default function CartPage() {
               onRemoveItem={(payload) => run(cart.removeItem, payload)}
               onRemoveSelected={(itemIds) => run(cart.removeSelected, { itemIds })}
             />
-            <CartSummary cart={cart.cart} busy={cart.busy} onCheckout={handleCheckout} />
+            <CartSummary cart={cart.cart} busy={cart.busy} onCheckout={handleCheckout}>
+              <VoucherPicker
+                entries={wallet.entries}
+                appliedVoucher={cart.cart.voucher}
+                clearedReason={cart.cart.voucherSelectionClearedReason}
+                busy={cart.busy}
+                isLoading={wallet.isLoading}
+                isError={wallet.isError}
+                hasNextPage={wallet.hasNextPage}
+                isFetchingNextPage={wallet.isFetchingNextPage}
+                onApplyCode={cart.applyVoucher}
+                onApply={(payload) => run(cart.applyVoucher, payload)}
+                onRemove={() => run(cart.removeVoucher)}
+                onLoadMore={() => wallet.fetchNextPage()}
+                subtotal={cart.cart.selectedSubtotal}
+              />
+            </CartSummary>
           </div>
-          <VoucherPicker
-            entries={wallet.entries}
-            appliedVoucher={cart.cart.voucher}
-            clearedReason={cart.cart.voucherSelectionClearedReason}
-            busy={cart.busy}
-            isLoading={wallet.isLoading}
-            isError={wallet.isError}
-            hasNextPage={wallet.hasNextPage}
-            isFetchingNextPage={wallet.isFetchingNextPage}
-            onApplyCode={cart.applyVoucher}
-            onApply={(payload) => run(cart.applyVoucher, payload)}
-            onRemove={() => run(cart.removeVoucher)}
-            onLoadMore={() => wallet.fetchNextPage()}
-          />
         </>
       )}
 

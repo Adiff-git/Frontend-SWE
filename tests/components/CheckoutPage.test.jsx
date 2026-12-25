@@ -2,11 +2,29 @@ import { expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthContext } from '../../src/features/customer/auth/authContext';
+import { authenticatedAuthValue } from '../mocks/authFixtures.js';
+import { cartQueryKey } from '../../src/features/customer/cart/cartQueries.js';
 import CheckoutPage from '../../src/features/customer/checkout/CheckoutPage.jsx';
 import PaymentReturnPage from '../../src/features/customer/checkout/PaymentReturnPage.jsx';
 import { getPayment, verifyReturn } from '../../src/features/customer/checkout/checkoutApi.js';
 import { paymentLink } from '../../src/features/customer/checkout/paymentLink.js';
 import { applyVoucher, listVouchers, getCart, listPaymentMethods, placeOrder } from '../../src/features/customer/checkout/checkoutApi.js';
+
+function renderWithAppProviders(ui, initialEntries) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+  });
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={authenticatedAuthValue}>
+        <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+  return { ...result, queryClient };
+}
 
 vi.mock('../../src/api/addresses.js', () => ({
   getAddresses: async () => [{ id: 1, recipientName: 'An' }],
@@ -36,30 +54,34 @@ it('checks the VNPAY cash minimum after points and opens a resumable session', a
   const user = userEvent.setup();
   listPaymentMethods.mockResolvedValueOnce([{ id: 3, code: 'VNPAY' }]);
   placeOrder.mockResolvedValueOnce({ paymentId: 7, status: 'RECONCILING' });
-  render(<MemoryRouter><Routes>
+  const { queryClient } = renderWithAppProviders(<Routes>
     <Route path="/" element={<CheckoutPage />} />
     <Route path="/checkout/payments/7" element={<p>Session</p>} />
-  </Routes></MemoryRouter>);
+  </Routes>);
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
   const input = await screen.findByLabelText(/Dùng điểm/);
   await user.type(input, '115001');
-  const pay = screen.getByRole('button', { name: /THANH TOÁN VNPAY/ });
+  const pay = screen.getByRole('button', { name: 'Đặt hàng' });
   expect(pay).toBeDisabled();
   await user.clear(input);
   await user.type(input, '115000');
-  expect(pay).toHaveTextContent('5.000₫');
+  expect(pay).toBeEnabled();
+  expect(screen.getByText('5.000₫')).toBeInTheDocument();
   await user.click(pay);
   expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ pointsToUse: 115000, paymentMethodId: 3 }));
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: cartQueryKey('user-1', 1) });
   expect(await screen.findByText('Session')).toBeVisible();
 });
 
 function renderReturn() {
-  render(<MemoryRouter initialEntries={['/checkout/return?vnp_TxnRef=abc']}>
+  return renderWithAppProviders(
     <Routes>
       <Route path="/checkout/return" element={<PaymentReturnPage />} />
       <Route path="/checkout/payments/:paymentId" element={<PaymentReturnPage />} />
       <Route path="/orders/42/confirmation" element={<p>Success</p>} />
-    </Routes>
-  </MemoryRouter>);
+    </Routes>,
+    ['/checkout/return?vnp_TxnRef=abc'],
+  );
 }
 
 it('requires verification before following a callback payment ID', async () => {
@@ -70,16 +92,18 @@ it('requires verification before following a callback payment ID', async () => {
   expect(getPayment).not.toHaveBeenCalled();
 });
 
-it('uses authenticated status even if the return reports success', async () => {
+it('uses authenticated status even if the return reports success and invalidates cart query', async () => {
   verifyReturn.mockResolvedValueOnce({ verified: true, paymentId: 7, status: 'ORDER_CREATED' });
   getPayment.mockResolvedValueOnce({ paymentId: 7, status: 'RECONCILING', amountVnd: 5000 })
     .mockResolvedValueOnce({ paymentId: 7, status: 'ORDER_CREATED', orderId: 42 });
-  renderReturn();
+  const { queryClient } = renderReturn();
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
   expect(await screen.findByText(/Đang đối soát/)).toBeVisible();
   expect(verifyReturn).toHaveBeenLastCalledWith('?vnp_TxnRef=abc');
   expect(getPayment).toHaveBeenLastCalledWith('7');
   await userEvent.click(screen.getByText('Kiểm tra lại'));
   expect(await screen.findByText('Success')).toBeVisible();
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: cartQueryKey('user-1', 1) });
 });
 
 it.each([
@@ -97,14 +121,15 @@ it.each([
 
 it('allows points on COD and rejects balances above the order total', async () => {
   const user = userEvent.setup();
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
   const input = await screen.findByLabelText(/Dùng điểm/);
   await user.type(input, '120001');
-  const submit = screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ });
+  const submit = screen.getByRole('button', { name: 'Đặt hàng' });
   expect(submit).toBeDisabled();
   await user.clear(input);
   await user.type(input, '10000');
-  expect(submit).toHaveTextContent('110.000₫');
+  expect(submit).toBeEnabled();
+  expect(screen.getByText('110.000₫')).toBeInTheDocument();
   await user.click(submit);
   expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ pointsToUse: 10000, paymentMethodId: 1 }));
 });
@@ -119,24 +144,24 @@ it('offers only unexpired HTTPS payment links while awaiting payment', () => {
 
 it('keeps the delivery note editable and trims it on submission', async () => {
   const user = userEvent.setup();
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
   const note = await screen.findByLabelText(/Ghi chú giao hàng/);
   await user.type(note, ' Gọi trước ');
   expect(note).toHaveValue(' Gọi trước ');
-  await user.click(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ }));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
   expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ note: 'Gọi trước', paymentMethodId: 1 }));
 });
 
-it('adds shipping once to the discounted total and confirmation button', async () => {
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+it('adds shipping once to the discounted total', async () => {
+  renderWithAppProviders(<CheckoutPage />);
   expect(await screen.findByText('30.000₫')).toBeVisible();
   expect(screen.getByText('120.000₫')).toBeVisible();
-  expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG.*120\.000₫/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeEnabled();
 });
 
 it('allows retry after an initial checkout failure', async () => {
   getCart.mockRejectedValueOnce(new Error('offline'));
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tải thông tin thanh toán');
   await userEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
   expect(await screen.findByLabelText(/Ghi chú giao hàng/)).toBeVisible();
@@ -148,33 +173,33 @@ it.each([
 ])('goes directly to confirmation for %s', async (name, id) => {
   const user = userEvent.setup();
   placeOrder.mockResolvedValueOnce({ order: { id: 42, paymentMethodId: id } });
-  render(
-    <MemoryRouter>
-      <Routes>
-        <Route path="/" element={<CheckoutPage />} />
-        <Route path="/orders/42/confirmation" element={<h1>Confirmation</h1>} />
-      </Routes>
-    </MemoryRouter>
+  const { queryClient } = renderWithAppProviders(
+    <Routes>
+      <Route path="/" element={<CheckoutPage />} />
+      <Route path="/orders/42/confirmation" element={<h1>Confirmation</h1>} />
+    </Routes>,
   );
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
   expect(await screen.findByRole('radio', { name: /Thanh toán khi nhận hàng/ })).toBeChecked();
   await user.click(screen.getByText(name));
-  await user.click(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ }));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
   expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethodId: id }));
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: cartQueryKey('user-1', 1) });
   expect(await screen.findByText('Confirmation')).toBeVisible();
 });
 
 it('defaults to the first available method without COD', async () => {
   listPaymentMethods.mockResolvedValueOnce([{ id: 2, code: 'CARD' }]);
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
   expect(await screen.findByRole('radio', { name: /CARD/ })).toBeChecked();
-  expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeEnabled();
 });
 
 it('blocks checkout when no payment methods are available', async () => {
   listPaymentMethods.mockResolvedValueOnce([]);
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
   expect(await screen.findByRole('alert')).toHaveTextContent('chưa có phương thức thanh toán');
-  expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeDisabled();
 });
 
 it('refreshes the wallet and preserves the discount after a rejected replacement', async () => {
@@ -184,7 +209,8 @@ it('refreshes the wallet and preserves the discount after a rejected replacement
   applyVoucher.mockResolvedValueOnce({
     ...await getCart(), voucher, voucherDiscount: { amount: 20000 }, finalTotal: { amount: 80000 },
   }).mockRejectedValueOnce({ code: 'VOUCHER_CODE_INVALID' });
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
+  await user.click(await screen.findByRole('button', { name: 'Thêm voucher' }));
   const input = await screen.findByLabelText('Mã giảm giá');
   await user.type(input, 'save{Enter}');
   expect(applyVoucher).toHaveBeenCalledWith({ code: 'save' });
@@ -202,7 +228,8 @@ it('still applies saved vouchers by wallet ID', async () => {
   const voucher = { walletEntitlementId: 9, code: 'OWNED', applicable: true, minimumSubtotal: { amount: 0 }, discountValue: 10000 };
   listVouchers.mockResolvedValueOnce({ items: [voucher] });
   applyVoucher.mockResolvedValueOnce({ ...await getCart(), voucher });
-  render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  renderWithAppProviders(<CheckoutPage />);
+  await user.click(await screen.findByRole('button', { name: 'Thêm voucher' }));
   const option = await screen.findByRole('radio', { name: /OWNED/ });
   await user.click(option);
   expect(applyVoucher).toHaveBeenLastCalledWith({ walletEntitlementId: 9 });

@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { QueryClientContext } from "@tanstack/react-query";
+import { AuthContext } from "../auth/authContext";
+import { cartQueryKey } from "../cart/cartQueries.js";
 import { getPayment, verifyReturn } from "./checkoutApi.js";
 import { paymentLink } from "./paymentLink.js";
 import "../storefront/StorefrontPage.css";
@@ -19,6 +22,10 @@ export default function PaymentReturnPage() {
   const { paymentId } = useParams();
   const { search } = useLocation();
   const navigate = useNavigate();
+  const queryClient = useContext(QueryClientContext);
+  const auth = useContext(AuthContext);
+  const userId = auth?.user?.id;
+  const generation = auth?.generation;
   const [attempt, setAttempt] = useState(0);
   const [session, setSession] = useState(null);
   const [error, setError] = useState("");
@@ -48,6 +55,9 @@ export default function PaymentReturnPage() {
         if (cancelled) return;
         const orderId = current.orderId ?? current.receipt?.order?.id;
         if (current.status === "ORDER_CREATED" && orderId) {
+          if (queryClient && userId) {
+            queryClient.invalidateQueries({ queryKey: cartQueryKey(userId, generation) });
+          }
           navigate(`/orders/${orderId}/confirmation`, {
             replace: true, state: { receipt: current.receipt },
           });
@@ -66,7 +76,7 @@ export default function PaymentReturnPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [paymentId, search, navigate, attempt]);
+  }, [paymentId, search, navigate, attempt, queryClient, userId, generation]);
 
   const current = String(session?.paymentId) === paymentId ? session : null;
   const url = paymentLink(current);

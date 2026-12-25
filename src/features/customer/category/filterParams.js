@@ -10,7 +10,11 @@ export function readFilters(params) {
   try {
     const parsed = JSON.parse(params.get("specs") ?? "{}");
     if (params.get("categoryId") && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      specs = parsed;
+      specs = Object.fromEntries(
+        Object.entries(parsed).filter(
+          ([, value]) => value && typeof value === "object" && !Array.isArray(value) && typeof value.op === "string",
+        ),
+      );
     }
   } catch {
     // ignore a broken link
@@ -18,7 +22,7 @@ export function readFilters(params) {
 
   return {
     ...initialCategoryFilters,
-    brands: params.getAll("brandId"),
+    brands: [...new Set(params.getAll("brandId").filter(Boolean))],
     minPrice: price("minPrice"),
     maxPrice: price("maxPrice"),
     specs,

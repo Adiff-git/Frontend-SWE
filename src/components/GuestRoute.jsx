@@ -22,7 +22,10 @@ export default function GuestRoute() {
   if (status === 'error') {
     const isForbidden = error?.type === 'forbidden' || error?.status === 403;
     const needsReauth = error?.code === 'SESSION_RECOVERY_REQUIRED';
-    const safeDestination = getSafeReturnDestination(location.state?.from, location.search);
+    const safeDestination = getSafeReturnDestination(
+      location.state?.intent || location.state?.from,
+      location.search,
+    );
     if (isForbidden && (safeDestination === '/admin' || safeDestination.startsWith('/admin/'))) {
       return <Navigate to={safeDestination} replace />;
     }
@@ -60,7 +63,10 @@ export default function GuestRoute() {
     if (isCompletingAuth) {
       return <Outlet />;
     }
-    const safeDestination = getSafeReturnDestination(location.state?.from, location.search);
+    const safeDestination = getSafeReturnDestination(
+      location.state?.intent || location.state?.from,
+      location.search,
+    );
     return <Navigate to={safeDestination} replace />;
   }
 

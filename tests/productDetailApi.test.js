@@ -204,10 +204,12 @@ test('toProductDetailViewModel returns the complete mapped view model', () => {
 
   assert.deepEqual(Object.keys(vm).sort(), [
     'averageRating',
-    'distribution',
+    'brandId',
     'brandName',
+    'categoryId',
     'categoryName',
     'description',
+    'distribution',
     'inStock',
     'product',
     'reviewCount',
@@ -216,6 +218,8 @@ test('toProductDetailViewModel returns the complete mapped view model', () => {
     'summary',
   ].sort());
 
+  assert.equal(vm.categoryId, '00000000-0000-4000-8000-000000000002');
+  assert.equal(vm.brandId, null);
   assert.equal(vm.product.name, 'iPhone 15 Pro Max');
   assert.equal(vm.product.sku, 'IP15PM-256-NAT');
   assert.equal(vm.product.color, 'Titan');

@@ -1,5 +1,9 @@
+import { useState } from "react";
+import Dialog from '../../../components/Dialog.jsx';
 import VoucherCodeInput from '../../../components/VoucherCodeInput.jsx';
 import { formatVoucherError } from '../cart/cartReasons.js';
+import { sortVouchersByDiscount } from "./voucherDiscount.js";
+import "../../../components/VoucherPickerShared.css";
 import "./VoucherPicker.css";
 
 const formatVnd = (amount) => `${new Intl.NumberFormat("vi-VN").format(amount)} ₫`;
@@ -24,16 +28,25 @@ function describeDiscount(v) {
   return `Giảm ${formatVnd(v.discountValue)}`;
 }
 
-export default function VoucherPicker({ vouchers, selected, clearedReason, busy, onApplyCode, onSelect }) {
+export default function VoucherPicker({ vouchers = [], selected, clearedReason, busy, onApplyCode, onSelect, subtotal = 0 }) {
+  const sorted = sortVouchersByDiscount(vouchers, subtotal);
   const selectedId = selected?.walletEntitlementId;
   const missingSelection = selected && !vouchers.some((v) => v.walletEntitlementId === selectedId);
-  return <section className="voucher-picker" aria-labelledby="voucher-picker-title">
-    <h2 id="voucher-picker-title" className="voucher-picker__title">Voucher của bạn</h2>
-
-    <VoucherCodeInput busy={busy} onApply={onApplyCode} formatError={formatVoucherError} />
+  const [open, setOpen] = useState(false);
+  return <section className="voucher-picker" aria-label="Voucher">
+    <div className="voucher-picker__row">
+      <span>Voucher</span>
+      {selected && <strong className="voucher-picker__code">{selected.code}</strong>}
+      <button type="button" className="voucher-picker__trigger" onClick={() => setOpen(true)} disabled={busy}>
+        {selected ? "Đổi voucher" : "Thêm voucher"}
+      </button>
+    </div>
     {clearedReason && <p className="voucher-picker__cleared" role="status">
       Voucher đã được bỏ chọn: {REASONS[clearedReason] ?? "không còn áp dụng được"}.
     </p>}
+
+    <Dialog open={open} title="Chọn voucher" onClose={() => setOpen(false)}>
+    <VoucherCodeInput busy={busy} onApply={onApplyCode} formatError={formatVoucherError} />
 
     {missingSelection && <p role="status">Đang áp dụng mã {selected.code}</p>}
     {vouchers.length === 0 && !selected
@@ -46,7 +59,7 @@ export default function VoucherPicker({ vouchers, selected, clearedReason, busy,
             <span>Không dùng voucher</span>
           </label>
         </li>
-        {vouchers.map((v) => (
+        {sorted.map((v) => (
           <li key={v.walletEntitlementId}>
             <label className={`voucher-picker__option${v.applicable ? "" : " voucher-picker__option--disabled"}`}>
               <input type="radio" name="voucher"
@@ -67,5 +80,7 @@ export default function VoucherPicker({ vouchers, selected, clearedReason, busy,
           </li>
         ))}
       </ul>}
+    <button type="button" className="voucher-picker__done" onClick={() => setOpen(false)}>Xong</button>
+    </Dialog>
   </section>;
 }

@@ -82,7 +82,16 @@ export default function ProductHero({ product, brandName, children, inStock = tr
     return;
   }
   if (!isAuthenticated) {
-    navigate('/login', { state: { from: location } }); // they press MUA NGAY again after login
+    navigate('/login', {
+      state: {
+        from: location,
+        intent: buildAddIntent({
+          variantId: option.variantId,
+          quantity: displayedQuantity,
+          pathname: location.pathname,
+        }),
+      },
+    }); // they press MUA NGAY again after login
     return;
   }
 

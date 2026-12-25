@@ -57,7 +57,7 @@ export default function ProductDetailPage() {
             { label: "Sản phẩm", to: "/products" },
             ...(data.categoryName ? [{
               label: data.categoryName,
-              to: data.categoryId ? `/products?categoryId=${data.categoryId}` : undefined,
+              to: data.categoryId ? `/products?categoryId=${encodeURIComponent(data.categoryId)}` : undefined,
             }] : []),
             ...(data.brandName ? [{
               label: data.brandName,

@@ -10,17 +10,16 @@ import useCheckout from "./useCheckout.js";
 import { paymentLink } from "./paymentLink.js";
 import "../storefront/StorefrontPage.css";
 import Breadcrumb from "../../../components/Breadcrumb.jsx";
-import "./CheckoutPage.css";
-import "../cart/cartEvents.js";
 import { useQueryClient } from "@tanstack/react-query";
 import useAuth from "../../../hooks/useAuth";
-import { cartQueryOptions } from "../cart/cartQueries.js";
+import { cartQueryKey } from "../cart/cartQueries.js";
+import "./CheckoutPage.css";
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
-  const queryClient = useQueryClient();                    
-  const { user, generation, isAuthenticated } = useAuth(); 
+  const queryClient = useQueryClient();
+  const { user, generation } = useAuth();
   const [addressDialogOpen, setAddressDialogOpen] = useState(false);
   const [addressPending, setAddressPending] = useState(false);
 
@@ -35,9 +34,8 @@ export default function CheckoutPage() {
 
   async function handleConfirm() {
     const receipt = await checkout.submit(); // undefined on failure
-    if (receipt) {
-      const { queryKey } = cartQueryOptions({ userId: user?.id, generation, isAuthenticated });
-      queryClient.invalidateQueries({ queryKey });
+    if (receipt && user?.id) {
+      queryClient.invalidateQueries({ queryKey: cartQueryKey(user.id, generation) });
     }
     if (receipt?.paymentId) {
       // Leave a resumable status page in browser history before going off-site.
@@ -97,14 +95,6 @@ export default function CheckoutPage() {
           />
         </div>
         <div className="checkout-page__aside">
-          <VoucherPicker
-            vouchers={checkout.vouchers}
-            selected={checkout.voucher}
-            clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
-            busy={checkout.voucherBusy || checkout.submitting}
-            onApplyCode={checkout.applyCode}
-            onSelect={checkout.selectVoucher}
-          />
           <CheckoutSummary
             items={checkout.items}
             subtotal={checkout.subtotal}
@@ -112,12 +102,21 @@ export default function CheckoutPage() {
             shippingFee={checkout.shippingFee}
             total={checkout.total}
             points={checkout.validPoints ? Number(checkout.points) : 0}
-            online={checkout.online}
             invalidAmount={checkout.invalidAmount}
             submitting={checkout.submitting}
             disabled={!checkout.canSubmit}
             onConfirm={handleConfirm}
-          />
+          >
+            <VoucherPicker
+              vouchers={checkout.vouchers}
+              selected={checkout.voucher}
+              clearedReason={checkout.cart?.voucherSelectionClearedReason ?? null}
+              busy={checkout.voucherBusy || checkout.submitting}
+              onApplyCode={checkout.applyCode}
+              onSelect={checkout.selectVoucher}
+              subtotal={checkout.subtotal}
+            />
+          </CheckoutSummary>
           <CheckoutTrust />
         </div>
       </div>

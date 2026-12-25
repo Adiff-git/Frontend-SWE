@@ -1,5 +1,12 @@
 import './VariantPicker.css';
 
+function formatVariantPrice(variant) {
+  if (variant.priceDisplay) return variant.priceDisplay;
+  if (variant.price == null || variant.price === '') return '';
+  const amount = Number(variant.price);
+  return Number.isFinite(amount) ? `${amount.toLocaleString('vi-VN')}₫` : String(variant.price);
+}
+
 export default function VariantPicker({ item, variants = [], busy = false, onSelect }) {
   return (
     <div className="variant-picker" role="group" aria-label={`Chọn biến thể cho ${item.name}`}>
@@ -16,7 +23,7 @@ export default function VariantPicker({ item, variants = [], busy = false, onSel
             onClick={() => onSelect?.(variant.variantId)}
           >
             <strong>{variant.storage}</strong>
-            <span>{variant.priceDisplay ?? variant.price.toLocaleString('vi-VN') + '₫'}</span>
+            <span>{formatVariantPrice(variant)}</span>
           </button>
         ))
       )}
