@@ -57,7 +57,7 @@ export default function ProductDetailPage() {
             { label: data.product.name },
           ]}
         />
-        <ProductHero key={id} product={data.product} brandName={data.brandName}>
+        <ProductHero key={`hero-${id}`} product={data.product} brandName={data.brandName}>
           <div className="product-detail__tools">
             <ShareProduct key={id} productId={id} />
             <Link className="product-detail__compare" to={`/comparison?ids=${encodeURIComponent(id)}`}>
@@ -65,7 +65,7 @@ export default function ProductDetailPage() {
             </Link>
           </div>
         </ProductHero>
-        <ProductDescription key={id} description={data.description} />
+        <ProductDescription key={`description-${id}`} description={data.description} />
         <ProductReviews productId={id} reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>
