@@ -1,7 +1,7 @@
 import CartNotice from './CartNotice.jsx';
 import './CartSummary.css';
 
-export default function CartSummary({ cart, busy = false, onCheckout }) {
+export default function CartSummary({ cart, busy = false, onCheckout, children }) {
   const hasSelection = cart.selectedItemCount > 0;
 
   return (
@@ -13,6 +13,7 @@ export default function CartSummary({ cart, busy = false, onCheckout }) {
           <span>Tạm tính ({cart.selectedTotalQuantity} sản phẩm đã chọn)</span>
           <strong>{cart.selectedSubtotalDisplay}</strong>
         </div>
+        {children}
         {cart.voucher && (
           <div className="cart-summary__line cart-summary__line--discount">
             <span>Mã {cart.voucher.code}</span>

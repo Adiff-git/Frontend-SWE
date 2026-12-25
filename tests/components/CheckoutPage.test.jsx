@@ -42,11 +42,12 @@ it('checks the VNPAY cash minimum after points and opens a resumable session', a
   </Routes></MemoryRouter>);
   const input = await screen.findByLabelText(/Dùng điểm/);
   await user.type(input, '115001');
-  const pay = screen.getByRole('button', { name: /THANH TOÁN VNPAY/ });
+  const pay = screen.getByRole('button', { name: 'Đặt hàng' });
   expect(pay).toBeDisabled();
   await user.clear(input);
   await user.type(input, '115000');
-  expect(pay).toHaveTextContent('5.000₫');
+  expect(pay).toBeEnabled();
+  expect(screen.getByText('5.000₫')).toBeInTheDocument();
   await user.click(pay);
   expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ pointsToUse: 115000, paymentMethodId: 3 }));
   expect(await screen.findByText('Session')).toBeVisible();
@@ -100,11 +101,12 @@ it('allows points on COD and rejects balances above the order total', async () =
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
   const input = await screen.findByLabelText(/Dùng điểm/);
   await user.type(input, '120001');
-  const submit = screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ });
+  const submit = screen.getByRole('button', { name: 'Đặt hàng' });
   expect(submit).toBeDisabled();
   await user.clear(input);
   await user.type(input, '10000');
-  expect(submit).toHaveTextContent('110.000₫');
+  expect(submit).toBeEnabled();
+  expect(screen.getByText('110.000₫')).toBeInTheDocument();
   await user.click(submit);
   expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ pointsToUse: 10000, paymentMethodId: 1 }));
 });
@@ -123,7 +125,7 @@ it('keeps the delivery note editable and trims it on submission', async () => {
   const note = await screen.findByLabelText(/Ghi chú giao hàng/);
   await user.type(note, ' Gọi trước ');
   expect(note).toHaveValue(' Gọi trước ');
-  await user.click(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ }));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
   expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ note: 'Gọi trước', paymentMethodId: 1 }));
 });
 
@@ -131,7 +133,7 @@ it('adds shipping once to the discounted total and confirmation button', async (
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
   expect(await screen.findByText('30.000₫')).toBeVisible();
   expect(screen.getByText('120.000₫')).toBeVisible();
-  expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG.*120\.000₫/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeEnabled();
 });
 
 it('allows retry after an initial checkout failure', async () => {
@@ -158,7 +160,7 @@ it.each([
   );
   expect(await screen.findByRole('radio', { name: /Thanh toán khi nhận hàng/ })).toBeChecked();
   await user.click(screen.getByText(name));
-  await user.click(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ }));
+  await user.click(screen.getByRole('button', { name: 'Đặt hàng' }));
   expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethodId: id }));
   expect(await screen.findByText('Confirmation')).toBeVisible();
 });
@@ -167,14 +169,14 @@ it('defaults to the first available method without COD', async () => {
   listPaymentMethods.mockResolvedValueOnce([{ id: 2, code: 'CARD' }]);
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
   expect(await screen.findByRole('radio', { name: /CARD/ })).toBeChecked();
-  expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeEnabled();
 });
 
 it('blocks checkout when no payment methods are available', async () => {
   listPaymentMethods.mockResolvedValueOnce([]);
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toHaveTextContent('chưa có phương thức thanh toán');
-  expect(screen.getByRole('button', { name: /XÁC NHẬN ĐẶT HÀNG/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeDisabled();
 });
 
 it('refreshes the wallet and preserves the discount after a rejected replacement', async () => {
@@ -185,6 +187,7 @@ it('refreshes the wallet and preserves the discount after a rejected replacement
     ...await getCart(), voucher, voucherDiscount: { amount: 20000 }, finalTotal: { amount: 80000 },
   }).mockRejectedValueOnce({ code: 'VOUCHER_CODE_INVALID' });
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: 'Thêm voucher' }));
   const input = await screen.findByLabelText('Mã giảm giá');
   await user.type(input, 'save{Enter}');
   expect(applyVoucher).toHaveBeenCalledWith({ code: 'save' });
@@ -203,6 +206,7 @@ it('still applies saved vouchers by wallet ID', async () => {
   listVouchers.mockResolvedValueOnce({ items: [voucher] });
   applyVoucher.mockResolvedValueOnce({ ...await getCart(), voucher });
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: 'Thêm voucher' }));
   const option = await screen.findByRole('radio', { name: /OWNED/ });
   await user.click(option);
   expect(applyVoucher).toHaveBeenLastCalledWith({ walletEntitlementId: 9 });
