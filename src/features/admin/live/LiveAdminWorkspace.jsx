@@ -198,7 +198,6 @@ function LiveWorkspaceShell({ user }) {
               <span className="admin-avatar">{getInitials(user)}</span>
               <div>
                 <strong>{user?.displayName || user?.username}</strong>
-                <small>Quản trị viên (API thật)</small>
               </div>
               <Button type="button" size="compact" emphasis="outline" onClick={requestLogout}>
                 Đăng xuất
