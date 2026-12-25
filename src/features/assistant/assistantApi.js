@@ -1,6 +1,7 @@
 import { api, ApiError, assertSession, BASE_URL, refreshSession } from '../../api/client';
 import { tokens } from '../../api/tokenStore';
 import { getMockAssistantResponse } from './mockAssistant';
+import { AssistantOrderError, placeAssistantOrder } from './assistantOrder';
 
 export const MAX_CHAT_MESSAGE_LENGTH = 4000;
 export const MAX_CHAT_HISTORY_MESSAGES = 20;
@@ -138,10 +139,18 @@ export function normalizeAssistantResponse(data) {
 
 export async function executePendingAction(
   action,
-  { useMock = isMockAssistantEnabled(), selectOnlyThisItem = false } = {},
+  { useMock = isMockAssistantEnabled(), selectOnlyThisItem = false, auto = false } = {},
 ) {
   if (!action) throw new ApiError(400, 'Hành động không hợp lệ.');
   if (action.actionType === 'PLACE_ORDER') {
+    if (!useMock && action.payload?.items?.length > 0) {
+      try {
+        return await placeAssistantOrder(action.payload, { auto });
+      } catch (error) {
+        // Missing address/method: let the customer finish on the checkout page (not for auto mode).
+        if (!(error instanceof AssistantOrderError && error.fallbackToCheckout) || auto) throw error;
+      }
+    }
     return { navigateTo: '/checkout', state: action.payload };
   }
   if (useMock) {
