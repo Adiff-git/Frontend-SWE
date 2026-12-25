@@ -9,6 +9,8 @@ import SimilarProducts from "./SimilarProducts.jsx";
 import ShareProduct from "./ShareProduct.jsx";
 import useTrackProductView from "../recently-viewed/useTrackProductView";
 import Breadcrumb from "../../../components/Breadcrumb.jsx";
+import { writeFilters } from "../category/filterParams";
+import { initialCategoryFilters } from "../category/categoryDefault";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -52,8 +54,20 @@ export default function ProductDetailPage() {
           className="product-detail__breadcrumb"
           data-node-id="299:1408"
           items={[
-            { label: data.categoryName ?? "Sản phẩm" },
-            ...(data.brandName ? [{ label: data.brandName }] : []),
+            { label: "Sản phẩm", to: "/products" },
+            ...(data.categoryName ? [{
+              label: data.categoryName,
+              to: data.categoryId ? `/products?categoryId=${data.categoryId}` : undefined,
+            }] : []),
+            ...(data.brandName ? [{
+              label: data.brandName,
+              to: data.brandId
+                ? `/products?${writeFilters(
+                    new URLSearchParams(data.categoryId ? { categoryId: data.categoryId } : {}),
+                    { ...initialCategoryFilters, brands: [data.brandId] },
+                  )}`
+                : undefined,
+            }] : []),
             { label: data.product.name },
           ]}
         />

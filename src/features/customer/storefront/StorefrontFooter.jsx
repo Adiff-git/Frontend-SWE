@@ -1,3 +1,4 @@
+import logo from '../../../assets/auth/logo.png';
 import "./StorefrontFooter.css";
 
 export default function StorefrontFooter() {
@@ -5,7 +6,7 @@ export default function StorefrontFooter() {
     <footer className="storefront-footer" data-node-id="212:46">
       <div className="storefront-footer__inner">
         <div className="storefront-footer__brand">
-          <img src="/storefront/cham-tech-logo.png" alt="Chạm Tech" />
+          <img src={logo} alt="Chạm Tech" />
           <p>Thiết bị công nghệ &amp; phần cứng cao cấp. Trải nghiệm mua sắm rõ ràng, tinh tế.</p>
         </div>
         <div className="storefront-footer__column">
