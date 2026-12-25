@@ -11,6 +11,7 @@ import {
   uploadAdminBannerImage,
 } from '../../../api/adminStoreSettings';
 import useAuth from '../../../hooks/useAuth';
+import { PUBLIC_STORE_QUERY_KEY } from '../../../hooks/useStoreInfo';
 import {
   applyThreeWayMerge,
   canonicalJson,
@@ -416,6 +417,9 @@ function StoreSettingsEditor({
       void queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, saved);
       queryClient.invalidateQueries({ queryKey: ['admin', 'store-settings', 'revisions'] });
+      queryClient.invalidateQueries({ queryKey: PUBLIC_STORE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['store'] });
+      queryClient.invalidateQueries({ queryKey: ['storefrontHomepage'] });
       applyServerSettings(saved);
       notify(`Đã lưu cài đặt cửa hàng (v${saved.version}).`);
     },
