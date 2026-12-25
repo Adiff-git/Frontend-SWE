@@ -7,6 +7,7 @@ import useCart from './useCart.js';
 import useVoucherWallet from './useVoucherWallet.js';
 import Breadcrumb from '../../../components/Breadcrumb.jsx';
 import './CartPage.css';
+import { getCartErrorMessage } from './cartErrors.js';
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -18,7 +19,8 @@ export default function CartPage() {
     try {
       await action(...args);
     } catch (error) {
-      void error;
+      const text = getCartErrorMessage(error);
+      if (text) cart.setNotice(text);
     }
   };
 

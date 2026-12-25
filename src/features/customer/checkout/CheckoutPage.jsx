@@ -11,10 +11,16 @@ import { paymentLink } from "./paymentLink.js";
 import "../storefront/StorefrontPage.css";
 import Breadcrumb from "../../../components/Breadcrumb.jsx";
 import "./CheckoutPage.css";
+import "../cart/cartEvents.js";
+import { useQueryClient } from "@tanstack/react-query";
+import useAuth from "../../../hooks/useAuth";
+import { cartQueryOptions } from "../cart/cartQueries.js";
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
+  const queryClient = useQueryClient();                    
+  const { user, generation, isAuthenticated } = useAuth(); 
   const [addressDialogOpen, setAddressDialogOpen] = useState(false);
   const [addressPending, setAddressPending] = useState(false);
 
@@ -29,6 +35,10 @@ export default function CheckoutPage() {
 
   async function handleConfirm() {
     const receipt = await checkout.submit(); // undefined on failure
+    if (receipt) {
+      const { queryKey } = cartQueryOptions({ userId: user?.id, generation, isAuthenticated });
+      queryClient.invalidateQueries({ queryKey });
+    }
     if (receipt?.paymentId) {
       // Leave a resumable status page in browser history before going off-site.
       navigate(`/checkout/payments/${receipt.paymentId}`, { replace: true });
