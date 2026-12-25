@@ -40,6 +40,7 @@ beforeEach(() => {
   catalog.mockReset().mockResolvedValue({ items: [], totalPages: 0 });
   api.get.mockReset().mockImplementation((path, params, options) => {
     if (path === "/api/homepage") return homepage(options);
+    if (path === "/api/store") return Promise.resolve({ store: { name: "Chạm Tech", hotline: "1900 8888", email: "support@chamtech.vn" }, branches: [], shippingFee: 0 });
     if (path === "/api/categories") return Promise.resolve([{ id: "cat", name: "Máy ảnh", parentCategoryId: null }]);
     if (path === "/api/brands") return Promise.resolve(brands);
     if (path === "/api/categories/cat/filters") return Promise.resolve(laptopFilters);
@@ -172,6 +173,7 @@ it("shows live child categories and live brands without requesting details", asy
   feed.mockResolvedValue(results("Recommended"));
   api.get.mockImplementation((path, params, options) => {
     if (path === "/api/homepage") return homepage(options);
+    if (path === "/api/store") return Promise.resolve({ store: { name: "Chạm Tech", hotline: "1900 8888", email: "support@chamtech.vn" }, branches: [], shippingFee: 0 });
     if (path === "/api/categories") return Promise.resolve([
       { id: "root", name: "Electronics", parentCategoryId: null },
       { id: "renamed-category", name: "Máy tính xách tay", parentCategoryId: "root" },
@@ -187,7 +189,7 @@ it("shows live child categories and live brands without requesting details", asy
   expect(await screen.findByRole("button", { name: "Máy tính xách tay" })).toBeInTheDocument();
   expect(screen.queryByText(/Electronics/)).toBeNull();
   expect(screen.getAllByRole("option")).toHaveLength(3);
-  expect(api.get.mock.calls.map(([path]) => path).sort()).toEqual(["/api/brands", "/api/categories", "/api/homepage", "/api/recommendations"]);
+  expect(api.get.mock.calls.map(([path]) => path).sort()).toEqual(["/api/brands", "/api/categories", "/api/homepage", "/api/recommendations", "/api/store"]);
   fireEvent.click(screen.getByRole("button", { name: "Apple" }));
   expect(catalog.mock.lastCall[0].brandId).toBe("new-apple");
 });

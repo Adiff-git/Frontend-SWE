@@ -23,10 +23,22 @@
   gap: var(--space-12);
 }
 
-.store-footer__logo img {
-  height: 32px;
-  width: auto;
+.store-footer__logo {
+  position: relative;
   display: block;
+  width: 94px;
+  height: 32px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.store-footer__logo img {
+  position: absolute;
+  width: 108.93%;
+  height: 178.76%;
+  left: -4.26%;
+  top: -36.25%;
+  max-width: none;
 }
 
 .store-footer__brand p {

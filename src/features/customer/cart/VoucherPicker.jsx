@@ -3,6 +3,7 @@ import Dialog from '../../../components/Dialog.jsx';
 import VoucherCodeInput from '../../../components/VoucherCodeInput.jsx';
 import { sortVouchersByDiscount } from '../checkout/voucherDiscount.js';
 import { formatVoucherError } from './cartReasons.js';
+import '../../../components/VoucherPickerShared.css';
 import './VoucherPicker.css';
 
 export default function VoucherPicker({

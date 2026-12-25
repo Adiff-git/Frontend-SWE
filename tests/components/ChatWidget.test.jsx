@@ -533,4 +533,18 @@ describe('ChatWidget', () => {
       expect(execSpy).not.toHaveBeenCalled();
     });
   });
+
+  it('shows the welcome prompts with a browse link, and a typing indicator while waiting', async () => {
+    let finish;
+    vi.spyOn(assistantApi, 'sendAssistantMessage').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { container } = renderWithProviders(<ChatWidget />);
+    fireEvent.click(screen.getByRole('button', { name: /mở trợ lý mua sắm ai/i }));
+
+    expect(screen.getByRole('link', { name: /Xem tất cả sản phẩm/ })).toHaveAttribute('href', '/products');
+    fireEvent.click(screen.getByRole('button', { name: 'Laptop lập trình dưới 15 triệu' }));
+
+    await waitFor(() => expect(container.ownerDocument.querySelector('.chat-widget__typing')).toBeInTheDocument());
+    finish({ answer: 'Xong.', products: [], pendingActions: [], quickReplies: [] });
+    await waitFor(() => expect(container.ownerDocument.querySelector('.chat-widget__typing')).not.toBeInTheDocument());
+  });
 });

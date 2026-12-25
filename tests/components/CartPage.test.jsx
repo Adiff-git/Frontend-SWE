@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { makeRawCart, makeRawWalletPage } from '../mocks/cartFixtures.js';
 import { renderWithProviders } from '../mocks/renderWithProviders.jsx';
@@ -40,5 +40,15 @@ describe('CartPage', () => {
     await user.click(screen.getByRole('button', { name: 'Tăng số lượng iPhone 15 Pro Max' }));
 
     expect(cartApi.updateCartQuantity).toHaveBeenCalledWith({ itemId: 1, quantity: 3 });
+  });
+
+  it('displays voucherSelectionClearedReason inside CartSummary when backend clears a voucher', async () => {
+    vi.mocked(cartApi.getCart).mockResolvedValue(
+      makeRawCart({ voucherSelectionClearedReason: 'VOUCHER_EXPIRED' }),
+    );
+    renderWithProviders(<CartPage />);
+
+    const voucherSection = await screen.findByRole('region', { name: 'Voucher' });
+    expect(within(voucherSection).getByText('Mã giảm giá đã hết hạn')).toBeInTheDocument();
   });
 });
