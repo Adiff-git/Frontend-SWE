@@ -34,8 +34,8 @@ export default function useAuthForm(signup, destination = '/') {
   }, [setCompletingAuth]);
 
   function finish() {
-    auth.setCompletingAuth(false);
     navigate(destination, { replace: true });
+    auth.setCompletingAuth(false);
   }
 
   const mutation = useMutation({
@@ -87,8 +87,8 @@ export default function useAuthForm(signup, destination = '/') {
               destination === '/admin' || destination.startsWith('/admin/')
                 ? destination
                 : '/admin';
-            auth.setCompletingAuth(false);
             navigate(target, { replace: true });
+            auth.setCompletingAuth(false);
             return;
           }
           setCompletionError(
