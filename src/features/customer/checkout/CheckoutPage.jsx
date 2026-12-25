@@ -103,6 +103,17 @@ export default function CheckoutPage() {
             total={checkout.total}
             points={checkout.validPoints ? Number(checkout.points) : 0}
             invalidAmount={checkout.invalidAmount}
+            missingReason={
+              checkout.submitting || checkout.voucherBusy
+                ? ""
+                : checkout.addressId == null
+                  ? "Vui lòng thêm hoặc chọn địa chỉ giao hàng để đặt hàng."
+                  : checkout.paymentMethodId == null
+                    ? "Vui lòng chọn phương thức thanh toán để đặt hàng."
+                    : !checkout.validPoints
+                      ? "Số điểm sử dụng không hợp lệ."
+                      : ""
+            }
             submitting={checkout.submitting}
             disabled={!checkout.canSubmit}
             onConfirm={handleConfirm}

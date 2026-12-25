@@ -13,6 +13,7 @@ export default function CheckoutSummary({
   total,
   points = 0,
   invalidAmount,
+  missingReason = "",
   submitting = false,
   disabled = false,
   onConfirm,
@@ -35,7 +36,8 @@ export default function CheckoutSummary({
       {points > 0 && <div><span>Điểm tích lũy</span><strong className="checkout-summary__free">-{money(points)}</strong></div>}
     </div>
     <div className="checkout-summary__total"><strong>TỔNG THANH TOÁN:</strong><b>{money(total)}</b><span>Đã bao gồm VAT</span></div>
-    {invalidAmount && <p role="alert">Số tiền qua VNPAY phải từ 5.000₫ đến 50.000.000₫.</p>}
+    {invalidAmount && <p className="checkout-summary__missing" role="alert">Số tiền qua VNPAY phải từ 5.000₫ đến 50.000.000₫.</p>}
+    {!invalidAmount && missingReason && <p className="checkout-summary__missing" role="alert">{missingReason}</p>}
     <button className="checkout-summary__confirm" type="button" onClick={onConfirm} disabled={disabled}>
       {submitting ? "Đang xử lý..." : <>Đặt hàng <IconArrowRight size={16} /></>}
     </button>
