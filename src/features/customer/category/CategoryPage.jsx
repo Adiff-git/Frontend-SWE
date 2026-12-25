@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Link } from 'react-router-dom';
+import { readFilters, writeFilters } from "./filterParams";
 import useCategoryProducts from "./useCategory";
 import useCategories, { useCatalogFilters } from "./useCategories";
 import ActiveFilterBar from "./ActiveFilterBar.jsx";
@@ -33,10 +34,19 @@ export default function CategoryPage() {
 }
 
 function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
-  const [filterDraft, setFilterDraft] = useState(initialCategoryFilters);
-  const [appliedFilters, setAppliedFilters] = useState(initialCategoryFilters);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const search = searchParams.toString();
+  const appliedFilters = useMemo(() => readFilters(new URLSearchParams(search)), [search]);
+  const [filterDraft, setFilterDraft] = useState(appliedFilters);
+  const [lastSearch, setLastSearch] = useState(search);
   const [sortBy, setSortBy] = useState("popular");
   const [page, setPage] = useState(1);
+
+  if (search !== lastSearch) { // apply, remove, Back or Forward
+    setLastSearch(search);
+    setFilterDraft(appliedFilters);
+    setPage(1);
+  }
 
   const { products, total, loading, error } = useCategoryProducts(categoryId, appliedFilters, sortBy, page, q);
   const categoryQuery = useCategories();
@@ -67,21 +77,20 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
     })),
   ];
 
-  function removeSpec(key) {
-    function withoutSpec(current) {
-      const specs = { ...current.specs };
-      delete specs[key];
-      return { ...current, specs };
-    }
-    setAppliedFilters(withoutSpec);
-    setFilterDraft(withoutSpec);
+  function commit(filters) {
+    setFilterDraft(filters);
+    setSearchParams(writeFilters(searchParams, filters));
     setPage(1);
   }
 
+  function removeSpec(key) {
+      const specs = { ...appliedFilters.specs };
+      delete specs[key];
+      commit({ ...appliedFilters, specs });
+  }
+
   function updateFilters(patch) {
-    setAppliedFilters((current) => ({ ...current, ...patch }));
-    setFilterDraft((current) => ({ ...current, ...patch }));
-    setPage(1);
+    commit({ ...appliedFilters, ...patch });
   }
 
   function removeValue(key, value) {
@@ -94,14 +103,11 @@ function CategoryContent({ categoryId, q, categoryParams, onCategoryChange }) {
   }
 
   function clearFilters() {
-    setFilterDraft(initialCategoryFilters);
-    setAppliedFilters(initialCategoryFilters);
-    setPage(1);
+    commit(initialCategoryFilters);
   }
 
   function applyFilters() {
-    setAppliedFilters({ ...filterDraft });
-    setPage(1);
+    commit(filterDraft);
   }
 
   return (
