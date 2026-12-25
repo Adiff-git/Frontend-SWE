@@ -265,7 +265,9 @@ export function toProductDetailViewModel({ product, reviews, summary, similar, p
   return {
     product: productHero,
     description: product?.description ?? null,
+    categoryId: product?.category?.id ?? null,
     categoryName: product?.category?.name ?? null,
+    brandId: product?.brand?.id ?? null,
     brandName: product?.brand?.name ?? null,
     reviews: reviewsView.reviews,
     summary: reviewsView.summary,

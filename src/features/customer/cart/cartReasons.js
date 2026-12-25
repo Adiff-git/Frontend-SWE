@@ -57,6 +57,13 @@ export function mapApiError(error) {
   const fieldErrors = error?.fieldErrors ?? error?.data?.fieldErrors;
   const firstFieldError = fieldErrors && Object.values(fieldErrors).flat()[0];
   if (firstFieldError) return String(firstFieldError);
+  if (
+    error?.status === 409
+    && (error?.message === 'Requested quantity is unavailable'
+      || error?.data?.detail === 'Requested quantity is unavailable')
+  ) {
+    return 'Không đủ hàng: số lượng yêu cầu vượt quá tồn kho hiện có.';
+  }
   if (error?.data?.detail) return String(error.data.detail);
   if (error?.message && error?.status !== undefined) return error.message;
   if (statusMessages[error?.status]) return statusMessages[error.status];

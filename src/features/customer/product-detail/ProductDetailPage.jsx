@@ -9,6 +9,8 @@ import SimilarProducts from "./SimilarProducts.jsx";
 import ShareProduct from "./ShareProduct.jsx";
 import useTrackProductView from "../recently-viewed/useTrackProductView";
 import Breadcrumb from "../../../components/Breadcrumb.jsx";
+import { writeFilters } from "../category/filterParams";
+import { initialCategoryFilters } from "../category/categoryDefault";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -52,12 +54,24 @@ export default function ProductDetailPage() {
           className="product-detail__breadcrumb"
           data-node-id="299:1408"
           items={[
-            { label: data.categoryName ?? "Sản phẩm" },
-            ...(data.brandName ? [{ label: data.brandName }] : []),
+            { label: "Sản phẩm", to: "/products" },
+            ...(data.categoryName ? [{
+              label: data.categoryName,
+              to: data.categoryId ? `/products?categoryId=${encodeURIComponent(data.categoryId)}` : undefined,
+            }] : []),
+            ...(data.brandName ? [{
+              label: data.brandName,
+              to: data.brandId
+                ? `/products?${writeFilters(
+                    new URLSearchParams(data.categoryId ? { categoryId: data.categoryId } : {}),
+                    { ...initialCategoryFilters, brands: [data.brandId] },
+                  )}`
+                : undefined,
+            }] : []),
             { label: data.product.name },
           ]}
         />
-        <ProductHero key={id} product={data.product} brandName={data.brandName}>
+        <ProductHero key={`hero-${id}`} product={data.product} brandName={data.brandName}>
           <div className="product-detail__tools">
             <ShareProduct key={id} productId={id} />
             <Link className="product-detail__compare" to={`/comparison?ids=${encodeURIComponent(id)}`}>
@@ -65,7 +79,7 @@ export default function ProductDetailPage() {
             </Link>
           </div>
         </ProductHero>
-        <ProductDescription key={id} description={data.description} />
+        <ProductDescription key={`description-${id}`} description={data.description} />
         <ProductReviews productId={id} reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>

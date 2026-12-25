@@ -50,3 +50,21 @@
     border-color: #b00020;
     background: #fdecee;
 }
+
+.category-page__reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 12px;
+    padding: 8px 16px;
+    border: 1px solid var(--color-brand);
+    border-radius: 8px;
+    color: var(--color-brand);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.category-page__reset:hover {
+    background: var(--color-surface-subtle);
+}
