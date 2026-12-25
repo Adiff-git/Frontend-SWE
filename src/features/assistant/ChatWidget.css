@@ -121,8 +121,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -562,8 +562,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 1px solid var(--accent-border);
   border-radius: 50%;
@@ -682,3 +682,17 @@
   text-overflow: ellipsis;
 }
 
+
+@media (pointer: coarse) {
+  .chat-widget__icon-btn,
+  .chat-widget__latest {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.chat-widget__icon-btn:focus-visible,
+.chat-widget__latest:focus-visible {
+  outline: 2px solid var(--text-h);
+  outline-offset: 2px;
+}

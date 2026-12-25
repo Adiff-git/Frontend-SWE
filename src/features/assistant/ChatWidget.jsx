@@ -72,6 +72,13 @@ function getActionLabel(actionType) {
   return 'Xác nhận'
 }
 
+// Firefox/Safari lack `field-sizing: content`, so grow the textarea by hand there.
+function growInput(element) {
+  if (!element || (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) return
+  element.style.height = 'auto'
+  element.style.height = `${Math.min(element.scrollHeight, 120)}px`
+}
+
 function ChatWidget() {
   const { user, generation } = useAuth()
   const navigate = useNavigate()
@@ -238,6 +245,7 @@ function ChatWidget() {
     setIsNearBottom(true)
     setMessages((previous) => [...previous, turn])
     setDraft('')
+    if (inputRef.current) inputRef.current.style.height = ''
     inputRef.current?.focus({ preventScroll: true })
     void requestResponse(turn)
   }
@@ -797,7 +805,10 @@ function ChatWidget() {
                 placeholder="Hỏi về sản phẩm, giá…"
                 aria-describedby={hintId}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  setDraft(event.target.value)
+                  growInput(event.target)
+                }}
                 onKeyDown={handleComposerKeyDown}
               />
               <Button
