@@ -792,7 +792,7 @@ function ChatWidget() {
                 ref={inputRef}
                 id={inputId}
                 className="chat-widget__input"
-                rows={1}
+                rows={2}
                 maxLength={MAX_CHAT_MESSAGE_LENGTH}
                 placeholder="Hỏi về sản phẩm, giá…"
                 aria-describedby={hintId}

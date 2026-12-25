@@ -69,6 +69,7 @@ export default function CartPage() {
               <VoucherPicker
                 entries={wallet.entries}
                 appliedVoucher={cart.cart.voucher}
+                clearedReason={cart.cart.voucherSelectionClearedReason}
                 busy={cart.busy}
                 isLoading={wallet.isLoading}
                 isError={wallet.isError}

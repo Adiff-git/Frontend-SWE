@@ -3,6 +3,7 @@ import Dialog from '../../../components/Dialog.jsx';
 import VoucherCodeInput from '../../../components/VoucherCodeInput.jsx';
 import { formatVoucherError } from '../cart/cartReasons.js';
 import { sortVouchersByDiscount } from "./voucherDiscount.js";
+import "../../../components/VoucherPickerShared.css";
 import "./VoucherPicker.css";
 
 const formatVnd = (amount) => `${new Intl.NumberFormat("vi-VN").format(amount)} ₫`;
@@ -27,7 +28,7 @@ function describeDiscount(v) {
   return `Giảm ${formatVnd(v.discountValue)}`;
 }
 
-export default function VoucherPicker({ vouchers, selected, clearedReason, busy, onApplyCode, onSelect, subtotal = 0 }) {
+export default function VoucherPicker({ vouchers = [], selected, clearedReason, busy, onApplyCode, onSelect, subtotal = 0 }) {
   const sorted = sortVouchersByDiscount(vouchers, subtotal);
   const selectedId = selected?.walletEntitlementId;
   const missingSelection = selected && !vouchers.some((v) => v.walletEntitlementId === selectedId);

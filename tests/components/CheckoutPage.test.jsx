@@ -129,7 +129,7 @@ it('keeps the delivery note editable and trims it on submission', async () => {
   expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ note: 'Gọi trước', paymentMethodId: 1 }));
 });
 
-it('adds shipping once to the discounted total and confirmation button', async () => {
+it('adds shipping once to the discounted total', async () => {
   render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
   expect(await screen.findByText('30.000₫')).toBeVisible();
   expect(screen.getByText('120.000₫')).toBeVisible();
