@@ -183,6 +183,10 @@ describe('Admin Live review-fix regression tests', () => {
     expect(await screen.findByText(/Máy chủ hiện có phiên bản mới hơn v6/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Khôi phục bản đã lưu/i }));
     expect(screen.getByText(/Đã đồng bộ phiên bản v6/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Lưu cấu hình/i })).toBeDisabled();
+
+    await user.type(screen.getByDisplayValue('Chạm Tech Cũ'), ' v7');
+    expect(screen.getByRole('button', { name: /Lưu cấu hình/i })).toBeEnabled();
 
     const late = Promise.withResolvers();
     const queryKey = ['admin', 'store-settings', 'current', 8];

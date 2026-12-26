@@ -62,13 +62,13 @@ export default function ComparisonPage() {
         <header className="comparison-page__heading">
           <h1 className="comparison-page__title" data-node-id="385:5684">So sánh sản phẩm</h1>
           <p className="comparison-page__description" data-node-id="385:5702">
-            Chọn chiếc sản phẩm phù hợp với nhu cầu của bạn. So sánh tối đa 3 sản phẩm.
+            Chọn từ {MIN_COMPARE} đến {MAX_COMPARE} sản phẩm cùng danh mục để so sánh thông số.
           </p>
         </header>
 
-        {ids.length < MIN_COMPARE && (
+        {ids.length === 1 && !loading && (
           <p className="comparison-page__status">
-            Hãy chọn ít nhất {MIN_COMPARE} sản phẩm cùng danh mục để so sánh.
+            Đã chọn 1/{MAX_COMPARE} sản phẩm — chọn thêm ít nhất 1 sản phẩm cùng danh mục.
           </p>
         )}
 

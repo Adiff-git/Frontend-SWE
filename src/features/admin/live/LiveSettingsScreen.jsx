@@ -779,7 +779,7 @@ function StoreSettingsEditor({
 
   const handleSave = (e) => {
     e.preventDefault();
-    if (isLocked || isUploading) return;
+    if (isLocked || isUploading || !isDirty) return;
     saveMutation.reset();
     const prepared = buildPreparedPayload(draft, savedSettings.version);
     const check = validateStoreSettingsDraft(prepared);
@@ -838,6 +838,33 @@ function StoreSettingsEditor({
         <StoreRevisionsTab active />
       ) : (
         <form onSubmit={handleSave} className="admin-form" noValidate>
+          <div className="admin-save-bar admin-save-bar--top">
+            <span>
+              {isDirty
+                ? `Có thay đổi chưa lưu (đang sửa từ v${savedSettings.version})`
+                : `Đã đồng bộ phiên bản v${savedSettings.version}`}
+            </span>
+            <div className="admin-actions">
+              <Button
+                type="button"
+                size="compact"
+                emphasis="outline"
+                disabled={!isDirty || isLocked || isUploading}
+                onClick={handleResetToSaved}
+              >
+                Khôi phục bản đã lưu
+              </Button>
+              <Button
+                type="submit"
+                size="compact"
+                disabled={!isDirty || isUploading || isLocked}
+                loading={isSaving}
+              >
+                Lưu cấu hình
+              </Button>
+            </div>
+          </div>
+
           {reloadError && (
             <AdminErrorAlert error={reloadError} onRetry={handleReloadLatestClick} />
           )}
@@ -1243,17 +1270,33 @@ function StoreSettingsEditor({
                         </Button>
                       </div>
 
-                      <div className="admin-banner-preview">
-                        {banner.imageUrl && (
-                          <img
-                            src={banner.imageUrl}
-                            alt={banner.title || `Banner ${index + 1}`}
-                            style={{ maxHeight: 140, width: '100%', objectFit: 'cover', borderRadius: 8 }}
-                          />
-                        )}
-                        <span>Chạm Tech · {banner.linkPath || '/'}</span>
-                        <h2>{banner.title || 'Tiêu đề banner'}</h2>
-                        {banner.subtitle && <span>{banner.subtitle}</span>}
+                      <div className="admin-banner-preview" aria-label={`Xem trước banner ${index + 1}`}>
+                        <div className="admin-banner-preview__copy">
+                          <span className="admin-banner-preview__badge">CHẠM TECH</span>
+                          <h2>{banner.title || 'Tiêu đề banner'}</h2>
+                          {banner.subtitle && (
+                            <p className="admin-banner-preview__subtitle">{banner.subtitle}</p>
+                          )}
+                          <span
+                            className={`admin-banner-preview__cta${
+                              typeof banner.linkPath === 'string' && /^\/(?!\/)[^\\\s]*$/.test(banner.linkPath)
+                                ? ''
+                                : ' admin-banner-preview__cta--disabled'
+                            }`}
+                          >
+                            Xem chi tiết →
+                          </span>
+                        </div>
+                        <div className="admin-banner-preview__visual">
+                          {banner.imageUrl ? (
+                            <img
+                              src={banner.imageUrl}
+                              alt={banner.title || `Banner ${index + 1}`}
+                            />
+                          ) : (
+                            <span className="admin-banner-preview__empty">Chưa có ảnh</span>
+                          )}
+                        </div>
                       </div>
                     </fieldset>
                   );
@@ -1263,7 +1306,7 @@ function StoreSettingsEditor({
           )}
 
           {tab === 'featured' && (
-            <div className="admin-split">
+            <div className="admin-split admin-featured-split">
               <Panel
                 title="Sản phẩm nổi bật đã chọn"
                 description={`Hiển thị theo thứ tự từ trên xuống dưới (tối đa ${MAX_FEATURED} sản phẩm đang bán).`}
@@ -1414,32 +1457,6 @@ function StoreSettingsEditor({
             </div>
           )}
 
-          <div className="admin-save-bar">
-            <span>
-              {isDirty
-                ? `Có thay đổi chưa lưu (đang sửa từ v${savedSettings.version})`
-                : `Đã đồng bộ phiên bản v${savedSettings.version}`}
-            </span>
-            <div className="admin-actions">
-              <Button
-                type="button"
-                size="compact"
-                emphasis="outline"
-                disabled={!isDirty || isLocked || isUploading}
-                onClick={handleResetToSaved}
-              >
-                Khôi phục bản đã lưu
-              </Button>
-              <Button
-                type="submit"
-                size="compact"
-                disabled={isUploading || isLocked}
-                loading={isSaving}
-              >
-                Lưu cấu hình
-              </Button>
-            </div>
-          </div>
         </form>
       )}
     </>

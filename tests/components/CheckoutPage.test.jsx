@@ -198,7 +198,8 @@ it('defaults to the first available method without COD', async () => {
 it('blocks checkout when no payment methods are available', async () => {
   listPaymentMethods.mockResolvedValueOnce([]);
   renderWithAppProviders(<CheckoutPage />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('chưa có phương thức thanh toán');
+  expect(await screen.findByText(/chưa có phương thức thanh toán/i)).toBeVisible();
+  expect(screen.getByText(/Vui lòng chọn phương thức thanh toán/i)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Đặt hàng' })).toBeDisabled();
 });
 

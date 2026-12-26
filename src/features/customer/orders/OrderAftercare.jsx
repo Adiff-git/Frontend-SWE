@@ -5,7 +5,7 @@ import Button from "../../../components/Button";
 import Dialog from "../../../components/Dialog";
 import { getStore } from "../checkout/checkoutApi";
 import { cancelOrder } from "./ordersApi";
-import { money, orderDate } from "./orderDisplay";
+import { getCancelOrderEligibility, money, orderDate } from "./orderDisplay";
 
 const states = {
   REQUESTED: "Đang chờ duyệt yêu cầu hủy",
@@ -16,7 +16,7 @@ const states = {
 function StoreReturns() {
   const [open, setOpen] = useState(false);
   const store = useQuery({ queryKey: ["store"], queryFn: getStore, enabled: open, retry: false });
-  return <section className="order-confirmation__card order-support">
+  return <section className="order-card order-support">
     <h2>Trả hàng và hoàn tiền</h2>
     <p>Vui lòng đến cửa hàng gần nhất để được hỗ trợ trả hàng và hoàn tiền.</p>
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -34,7 +34,7 @@ function StoreReturns() {
   </section>;
 }
 
-function CancelOrder({ order, online, points }) {
+export function CancelOrder({ order, online, points }) {
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState("");
   const [custom, setCustom] = useState("");
@@ -56,7 +56,7 @@ function CancelOrder({ order, online, points }) {
   });
   const label = online ? "Yêu cầu hủy đơn" : "Hủy đơn hàng";
   return <>
-    <Button disabled={mutation.isPending} onClick={() => { mutation.reset(); setOpen(true); }}>{label}</Button>
+    <Button emphasis="outline" intent="danger" disabled={mutation.isPending} onClick={() => { mutation.reset(); setOpen(true); }}>{label}</Button>
     <Dialog open={open} title={label + " " + order.orderNumber} dismissible={!mutation.isPending} onClose={() => setOpen(false)}>
       <div className="order-support">
         <p>{online ? "Đơn hàng sẽ tạm dừng xử lý trong khi chờ duyệt." : "Đơn hàng sẽ được hủy ngay khi bạn xác nhận."}</p>
@@ -79,8 +79,8 @@ function CancelOrder({ order, online, points }) {
           ? "Trạng thái đơn hàng đã thay đổi. Vui lòng kiểm tra lại."
           : "Không thể gửi yêu cầu hủy. Vui lòng thử lại."}</p>}
         <div className="order-confirmation__actions">
-          <button disabled={mutation.isPending} onClick={() => setOpen(false)}>Giữ đơn hàng</button>
-          <Button loading={mutation.isPending} disabled={tooLong || (online && !reason)} onClick={() => mutation.mutate()}>
+          <Button emphasis="outline" disabled={mutation.isPending} onClick={() => setOpen(false)}>Giữ đơn hàng</Button>
+          <Button intent="danger" loading={mutation.isPending} disabled={tooLong || (online && !reason)} onClick={() => mutation.mutate()}>
             {online ? "Gửi yêu cầu" : "Xác nhận hủy"}
           </Button>
         </div>
@@ -89,25 +89,21 @@ function CancelOrder({ order, online, points }) {
   </>;
 }
 
-export default function OrderAftercare({ order, method }) {
+export default function OrderAftercare({ order, method, hideCancel = false }) {
   if (order.status === "COMPLETED") return <StoreReturns />;
-  const request = order.cancellationRequest;
-  const online = order.payment?.method === "VNPAY" || method?.code === "VNPAY" || !!request;
-  const points = order.payment?.pointsUsedVnd ?? order.pointsUsedVnd ?? 0;
+  const { request, online, points, eligible } = getCancelOrderEligibility(order, method);
   const credit = request?.creditedVnd ?? order.creditedVnd ??
     (!online && order.status === "CANCELLED" ? points : 0);
-  const eligible = (order.status === "CONFIRMED" || (!online && order.status === "PENDING")) &&
-    (!request || request.state === "REJECTED");
   return <>
-    {(request || credit > 0) && <section className="order-confirmation__card order-support" aria-live="polite">
+    {(request || credit > 0) && <section className="order-card order-support" aria-live="polite">
       <h2>{states[request?.state] ?? "Đã hoàn điểm"}</h2>
       {request && <p>Ngày gửi {orderDate(request.requestedAt)} · {request.reason}</p>}
       {request?.decidedAt && <p>Ngày xử lý {orderDate(request.decidedAt)}</p>}
       {request?.rejectionReason && <p>Lý do từ chối: {request.rejectionReason}</p>}
       {credit > 0 && <p>Đã cộng {credit.toLocaleString("vi-VN")} điểm vào <Link to="/profile/points">Ví điểm</Link>.</p>}
     </section>}
-    {eligible && <div className="order-confirmation__actions">
+    {!hideCancel && eligible && <section className="order-card order-aftercare__actions">
       <CancelOrder order={order} online={online} points={points} />
-    </div>}
+    </section>}
   </>;
 }

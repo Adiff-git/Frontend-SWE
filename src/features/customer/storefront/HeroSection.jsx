@@ -16,26 +16,28 @@ export default function HeroSection({ slides = [] }) {
 
   return (
     <section className="hero" aria-label="Tin nổi bật">
-      <div className="hero__copy">
-        <div className="hero__eyebrow-row">
-          <span className="hero__badge"><IconSparkles size={14} />CHẠM TECH</span>
+      <div className="hero__inner">
+        <div className="hero__copy">
+          <div className="hero__eyebrow-row">
+            <span className="hero__badge"><IconSparkles size={14} />CHẠM TECH</span>
+          </div>
+          <h1 className="hero__title">{slide.title}</h1>
+          {slide.subtitle && <p className="hero__subtitle">{slide.subtitle}</p>}
+          <div className="hero__actions">
+            {canNavigate ? (
+              <ProductLink className="storefront-button storefront-button--primary" to={path} productId={productId}>
+                {details}
+              </ProductLink>
+            ) : (
+              <button type="button" className="storefront-button storefront-button--primary" disabled>
+                {details}
+              </button>
+            )}
+          </div>
         </div>
-        <h1 className="hero__title">{slide.title}</h1>
-        {slide.subtitle && <p className="hero__subtitle">{slide.subtitle}</p>}
-        <div className="hero__actions">
-          {canNavigate ? (
-            <ProductLink className="storefront-button storefront-button--primary" to={path} productId={productId}>
-              {details}
-            </ProductLink>
-          ) : (
-            <button type="button" className="storefront-button storefront-button--primary" disabled>
-              {details}
-            </button>
-          )}
+        <div className="hero__visual">
+          <img className="hero__image" src={slide.imageUrl} alt="" />
         </div>
-      </div>
-      <div className="hero__visual">
-        <img className="hero__image" src={slide.imageUrl} alt="" />
       </div>
       {slides.length > 1 && (
         <div className="hero__pagination">
