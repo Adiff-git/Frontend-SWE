@@ -25,7 +25,106 @@
 .product-reviews__card h3 { margin: 12px 0; font-size: 15px; font-weight: 600; }
 .product-reviews__card p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.65; }
 .product-reviews__photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.product-reviews__photos img { width: 88px; height: 88px; object-fit: cover; border-radius: 12px; }
+.product-reviews__photo-btn {
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  cursor: zoom-in;
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.product-reviews__photo-btn:hover { transform: scale(1.03); border-color: var(--color-brand); }
+.product-reviews__photo-btn:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.product-reviews__photos img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 11px; }
+
+.product-reviews__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+.product-reviews__filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.product-reviews__filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.product-reviews__filter-star-icon {
+  color: var(--color-brand);
+  flex-shrink: 0;
+}
+.product-reviews__filter-chip:hover { border-color: var(--color-brand); color: var(--color-brand-strong); }
+.product-reviews__filter-chip:focus-visible,
+.product-reviews__sort select:focus-visible,
+.product-reviews__pagination button:focus-visible,
+.product-reviews__retry-btn:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+.product-reviews__filter-chip.is-active {
+  background: var(--color-brand-subtle);
+  border-color: var(--color-brand);
+  color: var(--color-brand-strong);
+  font-weight: 600;
+}
+.product-reviews__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.product-reviews__sort select {
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+.product-reviews__state { margin: 18px 0 0; color: var(--color-text-secondary); font-size: 14px; }
+.product-reviews__retry-btn {
+  margin-left: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-brand);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.product-reviews__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+  font-size: 14px;
+}
+.product-reviews__pagination button {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+.product-reviews__pagination button:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 700px) { .product-reviews { padding-top: 50px; } .product-reviews__summary-row { grid-template-columns: 1fr; } .product-reviews__stats { grid-template-columns: 1fr; } .product-reviews__card-header { align-items: flex-start; } }
 
 .product-reviews__ai-digest {

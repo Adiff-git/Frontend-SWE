@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -124,4 +125,258 @@ it('uploads new photos and preserves retained image IDs in order', async () => {
   expect(media.uploadImageBytes).toHaveBeenCalledWith('https://example.com/upload', file);
   expect(media.completeImageUpload).toHaveBeenCalledWith('b');
   expect(api.patch).toHaveBeenCalledWith('/api/me/reviews/42', { rating: 3, comment: null, imageIds: ['a', 'b'] });
+});
+
+it('opens and navigates the review image lightbox in ProductReviews', async () => {
+  const user = userEvent.setup();
+  const publicReview = {
+    id: 101,
+    initials: 'NA',
+    name: 'Nguyễn An',
+    time: '2 giờ trước',
+    title: 'Đẹp',
+    text: 'Đẹp và chắc chắn',
+    rating: 5,
+    photos: ['/img-1.jpg', '/img-2.jpg'],
+  };
+  renderWithProviders(<ProductReviews reviews={[publicReview]} />, { authValue: guestAuthValue });
+
+  await user.click(screen.getByRole('button', { name: 'Xem ảnh sản phẩm từ khách hàng 1' }));
+  const dialog = screen.getByRole('dialog', { name: 'Xem ảnh phóng to' });
+  expect(dialog).toBeVisible();
+  expect(dialog.querySelector('img')).toHaveAttribute('src', '/img-1.jpg');
+  expect(screen.getByText('1 / 2')).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Ảnh tiếp theo' }));
+  expect(dialog.querySelector('img')).toHaveAttribute('src', '/img-2.jpg');
+  expect(screen.getByText('2 / 2')).toBeVisible();
+
+  await user.keyboard('{ArrowLeft}');
+  expect(dialog.querySelector('img')).toHaveAttribute('src', '/img-1.jpg');
+
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: 'Xem ảnh phóng to' })).toBeNull();
+});
+
+it('opens the review image lightbox in MyReviewsScreen', async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<MyReviewsScreen />);
+  await user.click(await screen.findByRole('button', { name: 'Xem ảnh đánh giá 1' }));
+  const dialog = screen.getByRole('dialog', { name: 'Xem ảnh phóng to' });
+  expect(dialog).toBeVisible();
+  expect(dialog.querySelector('img')).toHaveAttribute('src', '/a.jpg');
+  await user.click(screen.getByRole('button', { name: 'Đóng ảnh' }));
+  expect(screen.queryByRole('dialog', { name: 'Xem ảnh phóng to' })).toBeNull();
+});
+
+it('filters and sorts product reviews via backend query parameters', async () => {
+  const user = userEvent.setup();
+  const initialReview = {
+    id: 101,
+    initials: 'NA',
+    name: 'Nguyễn An',
+    time: '2 giờ trước',
+    title: 'Rất tốt',
+    text: 'Rất tốt',
+    rating: 5,
+    photos: ['/img-1.jpg'],
+  };
+  api.get.mockResolvedValue({
+    items: [
+      {
+        id: 202,
+        rating: 4,
+        comment: 'Ổn trong tầm giá',
+        images: [{ id: 'img-2', finalUrl: '/filtered.jpg' }],
+        author: { displayName: 'Trần Bình' },
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    totalPages: 1,
+  });
+
+  renderWithProviders(
+    <ProductReviews
+      productId="prod-1"
+      reviews={[initialReview]}
+      summary={{ score: '4.8', count: '2' }}
+    />,
+    { authValue: guestAuthValue },
+  );
+
+  // Initial default render must not call backend
+  expect(api.get).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: '4 sao' }));
+  expect(await screen.findByText('Trần Bình')).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith(
+    '/api/products/prod-1/reviews',
+    { page: 0, size: 20, sort: 'createdAt,desc', rating: '4' },
+    expect.objectContaining({ auth: false }),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Có hình ảnh' }));
+  await waitFor(() =>
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/api/products/prod-1/reviews',
+      { page: 0, size: 20, sort: 'createdAt,desc', rating: '4', hasImages: 'true' },
+      expect.objectContaining({ auth: false }),
+    ),
+  );
+
+  await user.selectOptions(screen.getByLabelText('Sắp xếp đánh giá'), 'rating,asc');
+  await waitFor(() =>
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/api/products/prod-1/reviews',
+      { page: 0, size: 20, sort: 'rating,asc', rating: '4', hasImages: 'true' },
+      expect.objectContaining({ auth: false }),
+    ),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Có nhận xét' }));
+  await waitFor(() =>
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/api/products/prod-1/reviews',
+      { page: 0, size: 20, sort: 'rating,asc', rating: '4', hasImages: 'true', hasComment: 'true' },
+      expect.objectContaining({ auth: false }),
+    ),
+  );
+});
+
+it('retains focus on navigation buttons, traps Tab, and restores scroll in ImageLightbox', async () => {
+  const user = userEvent.setup();
+  const publicReview = {
+    id: 101,
+    initials: 'NA',
+    name: 'Nguyễn An',
+    time: '2 giờ trước',
+    title: 'Đẹp',
+    text: 'Đẹp',
+    rating: 5,
+    photos: ['/img-1.jpg', '/img-2.jpg', '/img-3.jpg'],
+  };
+  renderWithProviders(<ProductReviews reviews={[publicReview]} />, { authValue: guestAuthValue });
+
+  const trigger = screen.getByRole('button', { name: 'Xem ảnh sản phẩm từ khách hàng 1' });
+  await user.click(trigger);
+
+  expect(document.body.style.overflow).toBe('hidden');
+  const closeBtn = screen.getByRole('button', { name: 'Đóng ảnh' });
+  const nextBtn = screen.getByRole('button', { name: 'Ảnh tiếp theo' });
+  expect(closeBtn).toHaveFocus();
+
+  // Clicking Next must keep focus on Next (not yank back to Close)
+  await user.click(nextBtn);
+  expect(screen.getByText('2 / 3')).toBeVisible();
+  expect(nextBtn).toHaveFocus();
+
+  // Tab from last focusable button wraps back to Close button
+  await user.tab();
+  expect(closeBtn).toHaveFocus();
+
+  // Backdrop click closes and restores scroll + focus
+  await user.click(screen.getByRole('dialog', { name: 'Xem ảnh phóng to' }));
+  expect(screen.queryByRole('dialog', { name: 'Xem ảnh phóng to' })).toBeNull();
+  expect(document.body.style.overflow).toBe('');
+});
+
+it('filters out null/empty image URLs in MyReviewsScreen without shifting lightbox indices', async () => {
+  const user = userEvent.setup();
+  api.get.mockResolvedValue({
+    totalPages: 1,
+    items: [
+      {
+        ...review,
+        images: [
+          { id: 'bad-1', finalUrl: null },
+          { id: 'bad-2', finalUrl: '   ' },
+          { id: 'ok-1', finalUrl: '/valid-1.jpg' },
+          { id: 'ok-2', finalUrl: '/valid-2.jpg' },
+        ],
+      },
+    ],
+  });
+  renderWithProviders(<MyReviewsScreen />);
+
+  const secondBtn = await screen.findByRole('button', { name: 'Xem ảnh đánh giá 2' });
+  expect(screen.queryByRole('button', { name: 'Xem ảnh đánh giá 3' })).toBeNull();
+
+  await user.click(secondBtn);
+  const dialog = screen.getByRole('dialog', { name: 'Xem ảnh phóng to' });
+  expect(dialog.querySelector('img')).toHaveAttribute('src', '/valid-2.jpg');
+  expect(screen.getByText('2 / 2')).toBeVisible();
+});
+
+it('supports default-view pagination, error retry, and resetting on productId change', async () => {
+  const user = userEvent.setup();
+  const initialReview = {
+    id: 101,
+    initials: 'NA',
+    name: 'Nguyễn An',
+    time: '2 giờ trước',
+    title: 'Rất tốt',
+    text: 'Rất tốt',
+    rating: 5,
+    photos: ['/img-1.jpg'],
+  };
+  api.get
+    .mockRejectedValueOnce(new Error('network'))
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: 303,
+          rating: 5,
+          comment: 'Trang 2',
+          images: [],
+          author: { displayName: 'Lê Cường' },
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      page: 1,
+      size: 20,
+      totalElements: 25,
+      totalPages: 2,
+    });
+
+  function Harness() {
+    const [pid, setPid] = useState('prod-1');
+    return (
+      <>
+        <button type="button" onClick={() => setPid('prod-2')}>Đổi sản phẩm</button>
+        <ProductReviews
+          productId={pid}
+          reviews={[initialReview]}
+          summary={{ score: '4.9', count: pid === 'prod-1' ? '25' : '1' }}
+          totalReviews={pid === 'prod-1' ? 25 : 1}
+        />
+      </>
+    );
+  }
+
+  renderWithProviders(<Harness />, { authValue: guestAuthValue });
+
+  // Default view shows pagination when totalReviews > 20
+  expect(screen.getByText('1 / 2')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+
+  // First attempt fails -> retry button works
+  expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tải đánh giá theo bộ lọc.');
+  await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByText('Lê Cường')).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith(
+    '/api/products/prod-1/reviews',
+    { page: 1, size: 20, sort: 'createdAt,desc' },
+    expect.objectContaining({ auth: false }),
+  );
+
+  // Open lightbox then switch productId -> lightbox closes and page resets
+  await user.click(screen.getByRole('button', { name: 'Trang trước' }));
+  await user.click(screen.getByRole('button', { name: 'Xem ảnh sản phẩm từ khách hàng 1' }));
+  expect(screen.getByRole('dialog', { name: 'Xem ảnh phóng to' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Đổi sản phẩm' }));
+  expect(screen.queryByRole('dialog', { name: 'Xem ảnh phóng to' })).toBeNull();
 });

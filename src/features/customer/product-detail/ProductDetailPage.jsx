@@ -80,7 +80,16 @@ export default function ProductDetailPage() {
           </div>
         </ProductHero>
         <ProductDescription key={`description-${id}`} description={data.description} />
-        <ProductReviews productId={id} reviews={data.reviews} summary={data.summary} distribution={data.distribution} sectionErrors={sectionErrors} onChanged={retry} />
+        <ProductReviews
+          key={`reviews-${id}`}
+          productId={id}
+          reviews={data.reviews}
+          summary={data.summary}
+          distribution={data.distribution}
+          totalReviews={data.reviewCount}
+          sectionErrors={sectionErrors}
+          onChanged={retry}
+        />
         <SimilarProducts products={data.similarProducts} sectionErrors={sectionErrors} />
       </div>
     </div>

@@ -52,7 +52,18 @@
 .review-form small:empty, .my-reviews small:empty, .review-images:empty { display: none; }
 .review-form fieldset small { text-align: right; }
 .review-stars button { font-size: 34px; color: var(--color-brand); padding: 3px; background: transparent; border: none; cursor: pointer; }
-.review-images img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.review-image-btn {
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  cursor: zoom-in;
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.review-image-btn:hover { transform: scale(1.04); border-color: var(--color-brand); }
+.review-image-btn:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.review-images img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 9px; }
 .review-photo, .review-upload { position: relative; }
 .review-upload { justify-self: start; overflow: hidden; }
 .review-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }

@@ -291,9 +291,17 @@ export function getProductVariants(id, options = {}) {
 }
 
 export function getProductReviews(id, options = {}) {
+  const params = {
+    page: options.page ?? 0,
+    size: options.size ?? 20,
+    sort: options.sort ?? 'createdAt,desc',
+  };
+  if (options.rating != null) params.rating = String(options.rating);
+  if (typeof options.hasImages === 'boolean') params.hasImages = String(options.hasImages);
+  if (typeof options.hasComment === 'boolean') params.hasComment = String(options.hasComment);
   return api.get(
     `/api/products/${encodeURIComponent(id)}/reviews`,
-    { page: 0, size: 20, sort: 'createdAt,desc' },
+    params,
     publicRequestOptions(options),
   );
 }
