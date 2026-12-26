@@ -65,7 +65,7 @@ it('preserves the draft on server rejection for completed orders', async () => {
   await user.click(await button('Gửi đánh giá'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Đánh giá hoặc đơn hàng đã thay đổi. Vui lòng đóng và kiểm tra lại.');
   expect(screen.getByRole('textbox')).toHaveValue('Draft');
-  expect(screen.queryByText('Đã gửi đánh giá.')).toBeNull();
+  expect(screen.queryByText(/Đã gửi đánh giá/)).toBeNull();
 });
 
 it.each(['PENDING', 'SHIPPING'])('does not load history or offer creation on %s orders', (status) => {

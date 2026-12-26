@@ -33,6 +33,8 @@ it('requires a valid reason and blocks another VNPAY request while under review'
   const post = vi.spyOn(api, 'post').mockResolvedValue(request);
   show('/orders/501');
   fireEvent.click(await screen.findByText('Yêu cầu hủy đơn'));
+  expect(screen.getByText('Điểm đã dùng').nextElementSibling).toHaveTextContent('-20.000₫');
+  expect(screen.getByText('Tổng thanh toán').nextElementSibling).toHaveTextContent('100.000₫');
   expect(screen.getByText(/Dự kiến hoàn 120.000 điểm/)).toBeVisible();
   const send = screen.getByText('Gửi yêu cầu');
   expect(send).toBeDisabled();

@@ -256,7 +256,13 @@ export default function OrderConfirmation({ order, skippedItems, detail }) {
                 )}
                 <div className="order-totals__grand">
                   <dt>Tổng thanh toán</dt>
-                  <dd>{money(order.payableTotal.amount)}</dd>
+                  <dd>
+                    {money(
+                      order.payment?.pointsUsedVnd > 0 && order.payment.amountVnd != null
+                        ? order.payment.amountVnd
+                        : order.payableTotal.amount
+                    )}
+                  </dd>
                 </div>
               </dl>
 
