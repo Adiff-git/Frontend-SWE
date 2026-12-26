@@ -501,6 +501,31 @@ describe('ChatWidget', () => {
       expect(execSpy).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'PLACE_ORDER' }), { auto: false });
     });
 
+    it('shows the address, payment, points and voucher the order will use before confirming', async () => {
+      await askToOrder([orderAction({
+        addressId: null,
+        newAddress: { recipientName: 'Bình', recipientPhone: '0901234567', addressText: '12 Nguyễn Huệ, Q1' },
+        details: {
+          address: 'Bình · 0901234567 · 12 Nguyễn Huệ, Q1',
+          addressIsNew: true,
+          paymentMethod: 'Thanh toán khi nhận hàng',
+          pointsToUse: 50000,
+          voucher: 'DEMO_PERCENT',
+          voucherDiscountVnd: '300000',
+          subtotalVnd: '10000000',
+          shippingFeeVnd: '30000',
+          estimatedTotalVnd: '9650000',
+        },
+      })]);
+      expect(await screen.findByText('Bình · 0901234567 · 12 Nguyễn Huệ, Q1')).toBeInTheDocument();
+      expect(screen.getByText('Địa chỉ mới')).toBeInTheDocument();
+      expect(screen.getByText('Thanh toán khi nhận hàng')).toBeInTheDocument();
+      expect(screen.getByText('Dùng 50.000 điểm')).toBeInTheDocument();
+      expect(screen.getByText(/DEMO_PERCENT \(−300\.000₫\)/)).toBeInTheDocument();
+      expect(screen.getByText('9.650.000₫')).toBeInTheDocument();
+      expect(screen.queryByText('Đặt hàng: 1 sản phẩm · COD')).not.toBeInTheDocument();
+    });
+
     it('offers a VNPAY button instead of ordering silently', async () => {
       await askToOrder([orderAction({ paymentMethodCode: 'VNPAY' })]);
       expect(await screen.findByRole('button', { name: 'Thanh toán qua VNPAY' })).toBeInTheDocument();

@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { api, getAddresses, listPaymentMethods, placeOrder } = vi.hoisted(() => ({
+const { api, getAddresses, createAddress, listPaymentMethods, placeOrder } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
   getAddresses: vi.fn(),
+  createAddress: vi.fn(),
   listPaymentMethods: vi.fn(),
   placeOrder: vi.fn(),
 }));
 
 vi.mock('../../src/api/client', async (importOriginal) => ({ ...(await importOriginal()), api }));
-vi.mock('../../src/api/addresses.js', () => ({ getAddresses }));
+vi.mock('../../src/api/addresses.js', () => ({ getAddresses, createAddress }));
 vi.mock('../../src/features/customer/checkout/checkoutApi.js', () => ({ listPaymentMethods, placeOrder }));
 
 const { placeAssistantOrder, AssistantOrderError } = await import('../../src/features/assistant/assistantOrder.js');
@@ -30,6 +31,7 @@ beforeEach(() => {
 
 const payload = (extra) => ({
   items: [{ productVariantId: 'new', quantity: 1 }, { productVariantId: 'kept', quantity: 3 }],
+  addressId: 6,
   paymentMethodCode: 'COD',
   pointsToUse: 100000,
   ...extra,
@@ -83,6 +85,37 @@ describe('placeAssistantOrder', () => {
       .rejects.toMatchObject({ fallbackToCheckout: true });
     expect(api.get).not.toHaveBeenCalled();
     expect(api.post).not.toHaveBeenCalled();
+    expect(placeOrder).not.toHaveBeenCalled();
+  });
+
+  it('uses the saved address the customer picked, not the default', async () => {
+    api.get.mockResolvedValue(cartWith([row(11, 'kept', 3)]));
+    await placeAssistantOrder({ ...payload({ addressId: 5 }), items: [{ productVariantId: 'kept', quantity: 3 }] });
+    expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ addressId: 5 }));
+  });
+
+  it('never falls back to the default address when none was chosen', async () => {
+    api.get.mockResolvedValue(cartWith([row(11, 'kept', 3)]));
+    await expect(placeAssistantOrder({ ...payload({ addressId: null }), items: [{ productVariantId: 'kept', quantity: 3 }] }))
+      .rejects.toMatchObject({ fallbackToCheckout: true });
+    expect(placeOrder).not.toHaveBeenCalled();
+  });
+
+  it('saves a new address typed in chat and ships the order there', async () => {
+    api.get.mockResolvedValue(cartWith([row(11, 'kept', 3)]));
+    createAddress.mockResolvedValue({ id: 42 });
+    const newAddress = { recipientName: 'Bình', recipientPhone: '0901234567', addressText: '12 Nguyễn Huệ, Q1' };
+    await placeAssistantOrder({ ...payload({ addressId: null, newAddress }), items: [{ productVariantId: 'kept', quantity: 3 }] });
+    expect(createAddress).toHaveBeenCalledWith({ ...newAddress, isDefault: false });
+    expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ addressId: 42 }));
+  });
+
+  it('ignores an incomplete new address instead of guessing', async () => {
+    api.get.mockResolvedValue(cartWith([row(11, 'kept', 3)]));
+    const newAddress = { recipientName: 'Bình', recipientPhone: '123', addressText: '12 Nguyễn Huệ' };
+    await expect(placeAssistantOrder({ ...payload({ addressId: null, newAddress }), items: [{ productVariantId: 'kept', quantity: 3 }] }))
+      .rejects.toMatchObject({ fallbackToCheckout: true });
+    expect(createAddress).not.toHaveBeenCalled();
     expect(placeOrder).not.toHaveBeenCalled();
   });
 

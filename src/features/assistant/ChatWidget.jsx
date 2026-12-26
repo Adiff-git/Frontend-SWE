@@ -71,6 +71,50 @@ function getPlaceOrderLabel(action) {
   return payload.paymentMethodCode === 'VNPAY' ? 'Thanh toán qua VNPAY' : 'Đặt hàng'
 }
 
+const vnd = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const amount = Number(value)
+  return Number.isFinite(amount) ? `${amount.toLocaleString('vi-VN')}₫` : null
+}
+
+// Everything the order will use, so the customer can check it before confirming.
+function OrderDetails({ details }) {
+  if (!details || typeof details !== 'object') return null
+  const rows = [
+    ['Giao tới', details.address, details.addressIsNew ? 'Địa chỉ mới' : null],
+    ['Thanh toán', details.paymentMethod],
+    ['Điểm', Number(details.pointsToUse) > 0 ? `Dùng ${Number(details.pointsToUse).toLocaleString('vi-VN')} điểm` : 'Không dùng'],
+    ['Voucher', details.voucher ? `${details.voucher}${vnd(details.voucherDiscountVnd) ? ` (−${vnd(details.voucherDiscountVnd)})` : ''}` : 'Không dùng'],
+    ['Tạm tính', vnd(details.subtotalVnd)],
+    ['Phí vận chuyển', vnd(details.shippingFeeVnd)],
+  ].filter(([, value]) => value)
+  const total = vnd(details.estimatedTotalVnd)
+  return (
+    <div className="chat-widget__order-details">
+      <dl>
+        {rows.map(([label, value, badge]) => (
+          <div key={label} className="chat-widget__order-row">
+            <dt>{label}</dt>
+            <dd>
+              {value}
+              {badge && <span className="chat-widget__order-badge">{badge}</span>}
+            </dd>
+          </div>
+        ))}
+        {total && (
+          <div className="chat-widget__order-row chat-widget__order-row--total">
+            <dt>Tổng dự kiến</dt>
+            <dd>{total}</dd>
+          </div>
+        )}
+      </dl>
+      <p className="chat-widget__order-hint">
+        Kiểm tra lại thông tin. Muốn đổi địa chỉ, thanh toán, điểm hay voucher, hãy nhắn cho trợ lý trước khi xác nhận.
+      </p>
+    </div>
+  )
+}
+
 function getActionLabel(actionType) {
   if (actionType === 'ADD_TO_CART') return 'Thêm vào giỏ'
   if (actionType === 'APPLY_VOUCHER') return 'Áp dụng voucher'
@@ -758,7 +802,11 @@ function ChatWidget() {
                               <span className="chat-widget__action-tag">
                                 {getActionLabel(actionType)}
                               </span>
-                              <p className="chat-widget__action-summary">{action.summary}</p>
+                              {actionType === 'PLACE_ORDER' && action.payload?.details ? (
+                                <OrderDetails details={action.payload.details} />
+                              ) : (
+                                <p className="chat-widget__action-summary">{action.summary}</p>
+                              )}
                               {state.status === 'confirmed' ? (
                                 <p className="chat-widget__action-done">Đã xác nhận</p>
                               ) : state.status === 'cancelled' ? (
