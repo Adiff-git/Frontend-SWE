@@ -1,5 +1,5 @@
 import { api } from '../../api/client';
-import { getAddresses } from '../../api/addresses.js';
+import { createAddress, getAddresses } from '../../api/addresses.js';
 import { listPaymentMethods, placeOrder } from '../customer/checkout/checkoutApi.js';
 import { paymentLink } from '../customer/checkout/paymentLink.js';
 
@@ -17,6 +17,18 @@ export class AssistantOrderError extends Error {
     this.name = 'AssistantOrderError';
     this.fallbackToCheckout = fallbackToCheckout;
   }
+}
+
+const PHONE_RE = /^0\d{9}$/;
+
+// The model's new address is only used when it is complete; the Backend validates it again.
+function validNewAddress(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const recipientName = String(raw.recipientName ?? '').trim();
+  const recipientPhone = String(raw.recipientPhone ?? '').trim();
+  const addressText = String(raw.addressText ?? '').trim();
+  if (!recipientName || !PHONE_RE.test(recipientPhone) || !addressText) return null;
+  return { recipientName, recipientPhone, addressText };
 }
 
 const variantOf = (item) => String(item?.productVariantId ?? item?.variantId ?? '');
@@ -63,11 +75,22 @@ export async function placeAssistantOrder(payload, { auto = false } = {}) {
   if (auto && method.code !== 'COD') {
     throw new AssistantOrderError('Chỉ tự đặt đơn với thanh toán khi nhận hàng.', { fallbackToCheckout: true });
   }
-  const address = addresses.find((entry) => entry.id === payload.addressId)
-    ?? addresses.find((entry) => entry.isDefault) ?? addresses[0];
-  if (!address) await fallbackToCheckout(items, 'Bạn chưa có địa chỉ giao hàng. Hãy thêm địa chỉ ở trang thanh toán.');
+  // Never fall back to the default address: the customer must have picked one (or typed a new one) in chat.
+  const newAddress = validNewAddress(payload.newAddress);
+  let address = newAddress ? null : addresses.find((entry) => entry.id === payload.addressId);
+  if (!newAddress && !address) {
+    await fallbackToCheckout(items, 'Bạn chưa chọn địa chỉ giao hàng. Hãy chọn địa chỉ ở trang thanh toán.');
+  }
 
   await prepareCart(items);
+  if (newAddress) {
+    try {
+      address = await createAddress({ ...newAddress, isDefault: false });
+    } catch (error) {
+      throw new AssistantOrderError(error?.body?.detail ?? 'Không thể lưu địa chỉ giao hàng mới. Vui lòng kiểm tra lại.');
+    }
+    if (!address?.id) throw new AssistantOrderError('Không thể lưu địa chỉ giao hàng mới. Vui lòng kiểm tra lại.');
+  }
   if (payload.voucher) await api.put('/api/me/cart/voucher', payload.voucher).catch(() => null);
 
   let receipt;
